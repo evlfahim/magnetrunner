@@ -75,6 +75,10 @@ export interface GameConfig {
   chargeTime: number;
   /** Flux units drained per second while the switch is not held. */
   fluxDecayRate: number;
+  /** Coulomb constant k in F = k·q₁·q₂/d² (world units, mass-like scale). */
+  fieldConstant: number;
+  /** Forces only apply within this distance from a tile's center. */
+  activeRadius: number;
 }
 
 /** Events emitted by the simulation for the juice layer / adapters. */

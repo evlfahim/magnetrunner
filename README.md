@@ -34,9 +34,10 @@ npm run build    # type-check + build core (tsc) and web (vite)
 
 ## Status
 
-Step 4 of the plan: core types, a seeded mulberry32 RNG (`createRng(seed)`), a
+Step 5 of the plan: core types, a seeded mulberry32 RNG (`createRng(seed)`), a
 fixed-timestep loop (`createFixedTimestep`), seeded world generation
-(`packages/core/src/worldgen.ts`), and the charge-to-flip polarity mechanic.
+(`packages/core/src/worldgen.ts`), the charge-to-flip polarity mechanic, and
+the inverse-square force field (`packages/core/src/forcefield.ts`).
 The generator emits a stream of segments — tile runs (2–5 tiles sharing one
 polarity sign), gaps (always shorter than the baseline jump reach), and
 polarity-locked gates (every world contains at least one) — deterministically
@@ -46,5 +47,11 @@ Charge-to-flip: holding the switch (`input('flip', true)`) accumulates flux
 0→1 over `chargeTime` (250ms); only a release at full charge flips polarity,
 and a partial charge is rejected and resets the meter — a single 1-frame tap
 can never flip. `packages/core/test/chargeFlip.test.ts` verifies this across
-5 seeds plus monotonic accumulation, rejection, and chained flips. Forces and
-the renderer land in later steps.
+5 seeds plus monotonic accumulation, rejection, and chained flips.
+
+Force field: every tile applies F = k·q₁·q₂/d² (k = `fieldConstant`, clamped
+by `activeRadius`) to the player. Steel attracts the opposite polarity and
+repels the matching one; magnets invert that mapping; gates never apply
+force. `packages/core/test/forcefield.test.ts` asserts the magnitude inside
+the active zone exceeds half of gravity and decays monotonically with
+distance. Physics integration, scoring, and the renderer land in later steps.

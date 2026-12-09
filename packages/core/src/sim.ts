@@ -41,6 +41,10 @@ export const DEFAULT_CONFIG: GameConfig = {
   chargeTime: 0.25,
   /** Flux drains slowly while the switch is released (step 8 adds budget drain). */
   fluxDecayRate: 0,
+  /** Coulomb constant: F = k·q₁·q₂/d², clamped by activeRadius (step 5). */
+  fieldConstant: 15_000_000,
+  /** Tile fields only reach this far from the tile center. */
+  activeRadius: 240,
 };
 
 export interface CreateGameOptions {

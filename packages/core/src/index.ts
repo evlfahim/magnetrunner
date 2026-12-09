@@ -22,6 +22,17 @@ export { createFixedTimestep } from './loop.js';
 export type { FixedTimestep } from './loop.js';
 
 export {
+  MIN_FIELD_DISTANCE,
+  tileCharge,
+  tileFieldSign,
+  fieldDistance,
+  fieldMagnitude,
+  tileForce,
+  netForce,
+  netForceMagnitude,
+} from './forcefield.js';
+
+export {
   generateWorld,
   generateSegment,
   validateWorld,
