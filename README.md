@@ -34,10 +34,11 @@ npm run build    # type-check + build core (tsc) and web (vite)
 
 ## Status
 
-Step 5 of the plan: core types, a seeded mulberry32 RNG (`createRng(seed)`), a
+Step 6 of the plan: core types, a seeded mulberry32 RNG (`createRng(seed)`), a
 fixed-timestep loop (`createFixedTimestep`), seeded world generation
-(`packages/core/src/worldgen.ts`), the charge-to-flip polarity mechanic, and
-the inverse-square force field (`packages/core/src/forcefield.ts`).
+(`packages/core/src/worldgen.ts`), the charge-to-flip polarity mechanic, the
+inverse-square force field (`packages/core/src/forcefield.ts`), and player
+physics integration (`packages/core/src/physics.ts`).
 The generator emits a stream of segments — tile runs (2–5 tiles sharing one
 polarity sign), gaps (always shorter than the baseline jump reach), and
 polarity-locked gates (every world contains at least one) — deterministically
@@ -54,4 +55,14 @@ by `activeRadius`) to the player. Steel attracts the opposite polarity and
 repels the matching one; magnets invert that mapping; gates never apply
 force. `packages/core/test/forcefield.test.ts` asserts the magnitude inside
 the active zone exceeds half of gravity and decays monotonically with
-distance. Physics integration, scoring, and the renderer land in later steps.
+distance.
+
+Physics integration (`stepPhysics`): each fixed tick applies the net tile
+force to velocity, ground friction relaxes horizontal speed toward
+`runSpeed` while grounded, gravity acts only airborne, negative horizontal
+velocity bounces off walls with `wallBounceRestitution`, and a
+`minRunSpeed` floor prevents stalling. `baselineJumpHeight()` gives the
+analytic free-jump apex (v²/2g); `packages/core/test/physics.test.ts`
+verifies a fully charged repel from a steel wall lifts the player measurably
+higher than that baseline, plus friction, bounce, floor, and determinism.
+Scoring, tile interactions, and the renderer land in later steps.

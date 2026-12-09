@@ -79,6 +79,12 @@ export interface GameConfig {
   fieldConstant: number;
   /** Forces only apply within this distance from a tile's center. */
   activeRadius: number;
+  /** Ground friction: horizontal velocity decay per second while grounded. */
+  groundFriction: number;
+  /** Fraction of horizontal speed kept when bouncing off a wall. */
+  wallBounceRestitution: number;
+  /** Minimum horizontal speed the runner maintains (never fully stalls). */
+  minRunSpeed: number;
 }
 
 /** Events emitted by the simulation for the juice layer / adapters. */

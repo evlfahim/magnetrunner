@@ -33,6 +33,13 @@ export {
 } from './forcefield.js';
 
 export {
+  stepPhysics,
+  baselineJumpHeight,
+  PLAYER_HALF_HEIGHT,
+} from './physics.js';
+export type { PhysicsWorld } from './physics.js';
+
+export {
   generateWorld,
   generateSegment,
   validateWorld,

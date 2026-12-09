@@ -8,6 +8,7 @@
  */
 
 import { createFixedTimestep } from './loop.js';
+import { stepPhysics } from './physics.js';
 import { createRng } from './rng.js';
 import { generateWorld } from './worldgen.js';
 import type { FixedTimestep } from './loop.js';
@@ -45,6 +46,12 @@ export const DEFAULT_CONFIG: GameConfig = {
   fieldConstant: 15_000_000,
   /** Tile fields only reach this far from the tile center. */
   activeRadius: 240,
+  /** Ground friction: horizontal velocity decays toward runSpeed at this rate. */
+  groundFriction: 6,
+  /** Horizontal speed kept when bouncing off a wall. */
+  wallBounceRestitution: 0.6,
+  /** The runner never fully stalls: horizontal speed floors here. */
+  minRunSpeed: 60,
 };
 
 export interface CreateGameOptions {
@@ -52,10 +59,10 @@ export interface CreateGameOptions {
   config?: Partial<GameConfig>;
 }
 
-function createPlayer(groundY: number): Player {
+function createPlayer(groundY: number, runSpeed: number): Player {
   return {
     pos: { x: 0, y: groundY },
-    vel: { x: 0, y: 0 },
+    vel: { x: runSpeed, y: 0 },
     polarity: 1,
     flux: 0,
     onGround: true,
@@ -84,7 +91,7 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
 
   const state: RunState = {
     status: 'running',
-    player: createPlayer(config.groundY),
+    player: createPlayer(config.groundY, config.runSpeed),
     world: createWorld(seed),
     score: 0,
     combo: 0,
@@ -112,20 +119,14 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
       player.flux = Math.max(0, player.flux - config.fluxDecayRate * FIXED_DT);
     }
 
-    // Horizontal: constant run speed (momentum chaining arrives in step 6).
-    player.pos.x += config.runSpeed * FIXED_DT;
+    // Physics integration (step 6): tile forces, ground friction, gravity,
+    // wall bounce, and ground clamp all live in the pure stepPhysics module.
+    const force = stepPhysics(
+      { player, tiles: state.world.tiles, config },
+      FIXED_DT,
+    );
+    void force; // reserved for the step 10 juice layer (force-scaled shake)
     world.distance = player.pos.x;
-
-    // Vertical: gravity + ground clamp.
-    if (!player.onGround) {
-      player.vel.y += config.gravity * FIXED_DT;
-      player.pos.y += player.vel.y * FIXED_DT;
-      if (player.pos.y >= config.groundY) {
-        player.pos.y = config.groundY;
-        player.vel.y = 0;
-        player.onGround = true;
-      }
-    }
 
     world.tick += 1;
 
