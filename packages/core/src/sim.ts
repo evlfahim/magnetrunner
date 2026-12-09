@@ -1,17 +1,16 @@
 /**
  * Deterministic simulation state machine.
  *
- * Step 2 scope: seeded RNG, fixed-timestep loop, player kinematics
- * (constant run speed + gravity + ground clamp), and a minimal tile
- * spawner/culler so the world actually changes over 600 ticks. Forces,
- * charge-to-flip, scoring, and lifecycle land in later steps.
+ * Step 3 scope: seeded world generation (tile runs, polarity distribution,
+ * gaps, polarity-locked gates) streamed ahead of the player through the
+ * worldgen module. Forces, charge-to-flip, scoring, and lifecycle land in
+ * later steps.
  */
 
 import { createFixedTimestep } from './loop.js';
 import { createRng } from './rng.js';
-import type {
-  FixedTimestep,
-} from './loop.js';
+import { generateWorld } from './worldgen.js';
+import type { FixedTimestep } from './loop.js';
 import type { Rng } from './rng.js';
 import type {
   GameConfig,
@@ -21,7 +20,6 @@ import type {
   Player,
   RunState,
   Tile,
-  TileKind,
   World,
 } from './types.js';
 
@@ -35,8 +33,9 @@ export const DEFAULT_CONFIG: GameConfig = {
   gravity: 1800,
   runSpeed: 260,
   groundY: 400,
-  tileSpawnInterval: 45,
+  /** Generate world content this far ahead of the player. */
   tileSpawnAhead: 900,
+  /** Cull tiles this far behind the player. */
   tileCullBehind: 300,
 };
 
@@ -66,25 +65,6 @@ function createWorld(seed: number): World {
   };
 }
 
-function spawnTile(world: World, rng: Rng, playerX: number, ahead: number): Tile {
-  const roll = rng.next();
-  const kind: TileKind = roll < 0.55 ? 'steel' : roll < 0.9 ? 'magnet' : 'gate';
-  const charge = kind === 'gate' ? 0 : kind === 'steel' ? 1 : -1;
-  const tile: Tile = {
-    id: world.nextTileId++,
-    kind,
-    pos: {
-      x: playerX + ahead + rng.range(0, 200),
-      y: 120 + rng.range(0, 220),
-    },
-    size: { x: 40, y: 40 },
-    charge,
-    consumed: false,
-  };
-  world.tiles.push(tile);
-  return tile;
-}
-
 /**
  * Creates the game state machine. The returned handle is DOM-free:
  * adapters only read `state`, forward `input`, and drain `events`.
@@ -102,6 +82,9 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
     combo: 0,
   };
   const events: GameEvent[] = [];
+
+  // Horizontal position where the world has been generated up to.
+  let generatedUpTo = 0;
 
   const loop: FixedTimestep = createFixedTimestep(FIXED_DT, () => {
     const { player, world } = state;
@@ -121,12 +104,27 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
       }
     }
 
-    // Tile spawning and culling.
     world.tick += 1;
-    if (world.tick % config.tileSpawnInterval === 0) {
-      const tile = spawnTile(world, rng, player.pos.x, config.tileSpawnAhead);
-      events.push({ type: 'tileSpawned', tileId: tile.id, kind: tile.kind, tick: world.tick });
+
+    // Stream world generation ahead of the player.
+    const targetX = player.pos.x + config.tileSpawnAhead;
+    if (targetX > generatedUpTo) {
+      const generated = generateWorld(rng, config, {
+        startX: generatedUpTo,
+        span: targetX - generatedUpTo,
+        nextTileId: world.nextTileId,
+      });
+      // Advance the frontier by the generated span; the generator always
+      // emits at least one segment per call, so this terminates.
+      generatedUpTo = targetX;
+      world.nextTileId = generated.nextTileId;
+      for (const tile of generated.tiles) {
+        world.tiles.push(tile);
+        events.push({ type: 'tileSpawned', tileId: tile.id, kind: tile.kind, tick: world.tick });
+      }
     }
+
+    // Cull consumed/off-screen tiles behind the player.
     const cullX = player.pos.x - config.tileCullBehind;
     if (world.tiles.length > 0) {
       world.tiles = world.tiles.filter(
@@ -160,3 +158,14 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
     },
   };
 }
+
+export type { GeneratedWorld, Segment, TileRun, Gap, Gate } from './worldgen.js';
+export {
+  generateWorld,
+  generateSegment,
+  baselineJumpReach,
+  BASELINE_JUMP_VELOCITY,
+  TILE_SIZE,
+  TILE_BAND_TOP,
+  TILE_BAND_BOTTOM,
+} from './worldgen.js';

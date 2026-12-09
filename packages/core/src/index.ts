@@ -21,6 +21,18 @@ export type { Rng } from './rng.js';
 export { createFixedTimestep } from './loop.js';
 export type { FixedTimestep } from './loop.js';
 
+export {
+  generateWorld,
+  generateSegment,
+  validateWorld,
+  baselineJumpReach,
+  BASELINE_JUMP_VELOCITY,
+  TILE_SIZE,
+  TILE_BAND_TOP,
+  TILE_BAND_BOTTOM,
+} from './worldgen.js';
+export type { GeneratedWorld, Segment, TileRun, Gap, Gate } from './worldgen.js';
+
 export type {
   GameConfig,
   GameEvent,
