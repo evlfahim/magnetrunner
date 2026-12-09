@@ -169,24 +169,26 @@ export function renderFrame(
 /** Convenience: draws the player's polarity trail from recent positions. */
 export function renderTrail(
   ctx: RenderContext,
-  trail: readonly { x: number; y: number }[],
+  trail: readonly { x: number; y: number; polarity?: 1 | -1 }[],
   config: GameConfig,
   options: RendererOptions,
 ): void {
   if (trail.length < 2) return;
   const view = resolveRendererOptions(options);
   const camX = trail[0]!.x - view.playerScreenX / view.scale;
-  ctx.strokeStyle = '#38e1ff';
   ctx.lineWidth = 2;
   ctx.globalAlpha = 0.4;
-  ctx.beginPath();
-  trail.forEach((p, i) => {
-    const x = (p.x - camX) * view.scale;
-    const y = view.groundScreenY + (p.y - config.groundY) * view.scale;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
-  ctx.stroke();
+  // Polarity-tinted segments: each segment is drawn in the polarity that was
+  // active when its point was recorded (step 12 juice layer).
+  for (let i = 1; i < trail.length; i++) {
+    const prev = trail[i - 1]!;
+    const cur = trail[i]!;
+    ctx.strokeStyle = polarityColor(cur.polarity ?? 1);
+    ctx.beginPath();
+    ctx.moveTo((prev.x - camX) * view.scale, view.groundScreenY + (prev.y - config.groundY) * view.scale);
+    ctx.lineTo((cur.x - camX) * view.scale, view.groundScreenY + (cur.y - config.groundY) * view.scale);
+    ctx.stroke();
+  }
   ctx.globalAlpha = 1;
 }
 

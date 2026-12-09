@@ -101,3 +101,24 @@ asserts (a) a static import scan proves the renderer/input modules import
 no core mutators, (b) a stubbed render pass against a recording Canvas2D
 stub leaves the `RunState` deeply unchanged, and (c) the input adapter
 forwards press/release correctly.
+
+Juice layer (step 12): `apps/web/src/juice.ts` is DOM-free presentation
+state driven only by state snapshots and the event queue:
+- `createTrail()` — bounded polarity-tinted trail buffer (each point
+  records the polarity active when it was sampled; `renderTrail` draws
+  per-segment polarity colors).
+- `createShake()` — force-scaled screen shake: amplitude grows with the
+  net field force magnitude (`netForceMagnitude` from the core's pure
+  helpers), decays exponentially, caps at `maxAmplitude`, and the offset
+  is deterministic per frame counter.
+- `createParticles()` — particle bursts; `consumeEvents` spawns exactly
+  one burst per tileShattered/tileCollected/gatePassed/gateFailed event.
+- `createSfx()` — WebAudio oscillator SFX (frequency sweeps + gain
+  envelopes, no asset files) behind a structural `AudioContextLike`
+  interface; the context is created lazily, so headless tests inject a
+  recording stub and never touch WebAudio.
+
+`apps/web/test/juice.test.ts` verifies all four headlessly, including
+event-count assertions: a real 600-tick run produces exactly one burst
+per consumed tile, and every mapped event plays exactly one oscillator
+blip.
