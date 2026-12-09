@@ -12,6 +12,14 @@ function flipEvents(game: GameHandle): GameEvent[] {
 }
 
 describe('charge-to-flip polarity', () => {
+  /**
+   * Ticks needed to fully charge under the step 10 flux budget: the net
+   * charge rate while held is (1/chargeTime - fluxDrainRate) per second.
+   */
+  const NET_CHARGE_RATE =
+    1 / DEFAULT_CONFIG.chargeTime - DEFAULT_CONFIG.fluxDrainRate;
+  const FULL_CHARGE_TICKS_BUDGET = Math.ceil(1 / (NET_CHARGE_RATE * FIXED_DT));
+
   it('a single 1-frame tap never flips polarity across 5 seeds', () => {
     for (const seed of [1, 42, 1337, 90210, 7]) {
       const game = createGame({ seed });
@@ -38,7 +46,7 @@ describe('charge-to-flip polarity', () => {
   it('holding for the full charge time flips polarity exactly once on release', () => {
     const game = createGame({ seed: 99 });
     game.input('flip', true);
-    for (let i = 0; i < FULL_CHARGE_TICKS; i++) {
+    for (let i = 0; i < FULL_CHARGE_TICKS_BUDGET; i++) {
       game.tick(FIXED_DT);
     }
     expect(game.state.player.flux).toBe(1);
@@ -55,7 +63,7 @@ describe('charge-to-flip polarity', () => {
   it('a partial charge is rejected and resets the meter', () => {
     const game = createGame({ seed: 5 });
     game.input('flip', true);
-    for (let i = 0; i < FULL_CHARGE_TICKS - 1; i++) {
+    for (let i = 0; i < FULL_CHARGE_TICKS_BUDGET - 1; i++) {
       game.tick(FIXED_DT);
     }
     expect(game.state.player.flux).toBeLessThan(1);
@@ -70,7 +78,7 @@ describe('charge-to-flip polarity', () => {
     const game = createGame({ seed: 3 });
     game.input('flip', true);
     let prev = 0;
-    for (let i = 0; i < FULL_CHARGE_TICKS * 3; i++) {
+    for (let i = 0; i < FULL_CHARGE_TICKS_BUDGET * 3; i++) {
       game.tick(FIXED_DT);
       const flux = game.state.player.flux;
       expect(flux).toBeGreaterThanOrEqual(prev);
@@ -84,7 +92,7 @@ describe('charge-to-flip polarity', () => {
     const game = createGame({ seed: 11 });
     for (let flip = 0; flip < 3; flip++) {
       game.input('flip', true);
-      for (let i = 0; i < FULL_CHARGE_TICKS; i++) {
+      for (let i = 0; i < FULL_CHARGE_TICKS_BUDGET; i++) {
         game.tick(FIXED_DT);
       }
       game.input('flip', false);

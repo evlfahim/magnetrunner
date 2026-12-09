@@ -15,6 +15,8 @@ import {
 } from './interactions.js';
 import { stepPhysics } from './physics.js';
 import { createRng } from './rng.js';
+import { BEST_SCORE_KEY } from './storage.js';
+import type { StorageAdapter } from './storage.js';
 import { generateWorld } from './worldgen.js';
 import type { FixedTimestep } from './loop.js';
 import type { Rng } from './rng.js';
@@ -45,8 +47,20 @@ export const DEFAULT_CONFIG: GameConfig = {
   tileCullBehind: 300,
   /** ~250ms of holding fills the flux meter to 1. */
   chargeTime: 0.25,
-  /** Flux drains slowly while the switch is released (step 8 adds budget drain). */
-  fluxDecayRate: 0,
+  /**
+   * Flux units drained per second while the switch is not held. The drain
+   * is deliberately slower than the charge rate so a deliberate hold can
+   * always out-charge it; the budget pressure comes from `fluxDrainRate`
+   * while held (step 10).
+   */
+  fluxDecayRate: 0.35,
+  /**
+   * Flux drains while the switch is held too (step 10 flux budget): the
+   * net charge rate is (1/chargeTime - fluxDrainRate) per second, so the
+   * meter can never be refilled by spamming the switch — each tap burns
+   * budget that only a deliberate, fully-charged release repays.
+   */
+  fluxDrainRate: 0.5,
   /** Coulomb constant: F = k·q₁·q₂/d², clamped by activeRadius (step 5). */
   fieldConstant: 15_000_000,
   /** Tile fields only reach this far from the tile center. */
@@ -62,6 +76,11 @@ export const DEFAULT_CONFIG: GameConfig = {
 export interface CreateGameOptions {
   seed?: number;
   config?: Partial<GameConfig>;
+  /**
+   * Persistence adapter for the best score (step 10). When omitted, the
+   * run keeps its best score in memory only (no persistence).
+   */
+  storage?: StorageAdapter;
 }
 
 function createPlayer(groundY: number, runSpeed: number): Player {
@@ -93,7 +112,17 @@ function createWorld(seed: number): World {
 export function createGame(options: CreateGameOptions = {}): GameHandle {
   const seed = (options.seed ?? 1) >>> 0;
   const config: GameConfig = { ...DEFAULT_CONFIG, ...options.config };
-  const rng = createRng(seed);
+  const storage = options.storage;
+  let rng = createRng(seed);
+
+  /** Reads the persisted best score through the storage adapter. */
+  function readBestScore(): number {
+    if (!storage) return 0;
+    const raw = storage.get(BEST_SCORE_KEY);
+    if (raw === null) return 0;
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+  }
 
   const state: RunState = {
     status: 'running',
@@ -101,6 +130,7 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
     world: createWorld(seed),
     score: 0,
     combo: 0,
+    bestScore: readBestScore(),
   };
   const events: GameEvent[] = [];
 
@@ -109,13 +139,27 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
   // Whether the flip switch is currently held down (charge-to-flip input).
   let switchHeld = false;
 
+  /** Persists a new best score when the run beats the stored one. */
+  function maybePersistBestScore(): void {
+    if (state.score > state.bestScore) {
+      state.bestScore = state.score;
+      if (storage) {
+        storage.set(BEST_SCORE_KEY, String(state.bestScore));
+      }
+      events.push({ type: 'bestScoreUpdated', score: state.bestScore, tick: state.world.tick });
+    }
+  }
+
   const loop: FixedTimestep = createFixedTimestep(FIXED_DT, () => {
     const { player, world } = state;
 
-    // Charge-to-flip: holding the switch accumulates flux 0..1 over
-    // chargeTime seconds; releasing only flips polarity at full charge.
+    // Charge-to-flip with the step 10 flux budget: holding the switch
+    // accumulates flux at (1/chargeTime - fluxDrainRate) per second, so
+    // spamming the switch burns budget instead of refilling the meter.
+    // Releasing drains at fluxDecayRate per second.
     if (switchHeld) {
-      player.flux = Math.min(1, player.flux + FIXED_DT / config.chargeTime);
+      const netRate = 1 / config.chargeTime - config.fluxDrainRate;
+      player.flux = Math.min(1, Math.max(0, player.flux + netRate * FIXED_DT));
       // Snap to exactly 1 once the nominal charge time has elapsed so the
       // release check is not subject to floating-point accumulation error.
       if (player.flux >= 1 - 1e-9) {
@@ -184,6 +228,8 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
       player.alive = false;
       state.status = 'dead';
       events.push({ type: 'died', tick: world.tick });
+      // Death persists the best score through the storage adapter.
+      maybePersistBestScore();
     }
 
     // Stream world generation ahead of the player.
@@ -212,6 +258,20 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
       );
     }
   });
+
+  function resetRun(nextSeed: number): void {
+    rng = createRng(nextSeed);
+    generatedUpTo = 0;
+    switchHeld = false;
+    state.status = 'running';
+    state.player = createPlayer(config.groundY, config.runSpeed);
+    state.world = createWorld(nextSeed);
+    state.score = 0;
+    state.combo = 0;
+    state.bestScore = readBestScore();
+    events.length = 0;
+    events.push({ type: 'runStarted', seed: nextSeed, tick: 0 });
+  }
 
   return {
     name: GAME_NAME,
@@ -243,6 +303,10 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
         player.flux = 0;
         events.push({ type: 'flipRejected', tick: state.world.tick });
       }
+    },
+
+    restart(nextSeed?: number): void {
+      resetRun(nextSeed === undefined ? state.world.seed : nextSeed >>> 0);
     },
 
     get state(): RunState {

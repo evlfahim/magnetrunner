@@ -34,11 +34,13 @@ npm run build    # type-check + build core (tsc) and web (vite)
 
 ## Status
 
-Step 6 of the plan: core types, a seeded mulberry32 RNG (`createRng(seed)`), a
+Step 10 of the plan: core types, a seeded mulberry32 RNG (`createRng(seed)`), a
 fixed-timestep loop (`createFixedTimestep`), seeded world generation
 (`packages/core/src/worldgen.ts`), the charge-to-flip polarity mechanic, the
-inverse-square force field (`packages/core/src/forcefield.ts`), and player
-physics integration (`packages/core/src/physics.ts`).
+inverse-square force field (`packages/core/src/forcefield.ts`), player
+physics integration (`packages/core/src/physics.ts`), tile interactions with
+force-coupled scoring (`packages/core/src/interactions.ts`), and the flux
+budget + run lifecycle with a storage adapter (`packages/core/src/storage.ts`).
 The generator emits a stream of segments — tile runs (2–5 tiles sharing one
 polarity sign), gaps (always shorter than the baseline jump reach), and
 polarity-locked gates (every world contains at least one) — deterministically
@@ -65,4 +67,22 @@ velocity bounces off walls with `wallBounceRestitution`, and a
 analytic free-jump apex (v²/2g); `packages/core/test/physics.test.ts`
 verifies a fully charged repel from a steel wall lifts the player measurably
 higher than that baseline, plus friction, bounce, floor, and determinism.
-Scoring, tile interactions, and the renderer land in later steps.
+
+Tile interactions (step 7/8): steel shatters under the opposite polarity,
+magnets are collected under the matching one, and polarity-locked gates
+score on a pass and cost health on a fail. Score and combo only move when
+force was actually applied AND the tile was consumed — enforced
+structurally in `resolveTileInteractions` and covered by
+`packages/core/test/interactions.test.ts` and
+`packages/core/test/tileInteractions.unit.test.ts`.
+
+Flux budget and run lifecycle (step 10): holding the switch charges flux at
+a net rate of `1/chargeTime - fluxDrainRate` per second, so spamming the
+switch burns budget instead of refilling the meter; releasing drains at
+`fluxDecayRate` per second. `createGame({ seed, config, storage })` accepts
+a `StorageAdapter` (`get`/`set`) for best-score persistence — the core never
+touches localStorage directly. Death persists the best score (emitting
+`bestScoreUpdated`), and `game.restart(seed?)` resets the run while carrying
+the best score over. `packages/core/test/fluxLifecycle.test.ts` verifies the
+budget (spam can never refill the meter) and the full lifecycle with an
+in-memory adapter. The renderer lands in step 11.

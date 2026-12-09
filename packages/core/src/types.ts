@@ -62,6 +62,8 @@ export interface RunState {
   world: World;
   score: number;
   combo: number;
+  /** Best score persisted through the storage adapter (step 10). */
+  bestScore: number;
 }
 
 /** Tunable simulation constants; every value must be a finite number. */
@@ -77,6 +79,13 @@ export interface GameConfig {
   chargeTime: number;
   /** Flux units drained per second while the switch is not held. */
   fluxDecayRate: number;
+  /**
+   * Flux units drained per second while the switch IS held, on top of the
+   * charge rate. A positive value makes the flux budget finite: spamming
+   * the switch burns flux faster than it can be recharged, so the meter
+   * cannot be refilled by rapid taps (step 10).
+   */
+  fluxDrainRate: number;
   /** Coulomb constant k in F = k·q₁·q₂/d² (world units, mass-like scale). */
   fieldConstant: number;
   /** Forces only apply within this distance from a tile's center. */
@@ -99,7 +108,9 @@ export type GameEvent =
   | { type: 'tileCollected'; tileId: number; score: number; combo: number; tick: number }
   | { type: 'gatePassed'; tileId: number; score: number; combo: number; tick: number }
   | { type: 'gateFailed'; tileId: number; damage: number; tick: number }
-  | { type: 'died'; tick: number };
+  | { type: 'died'; tick: number }
+  | { type: 'runStarted'; seed: number; tick: number }
+  | { type: 'bestScoreUpdated'; score: number; tick: number };
 
 /**
  * The public game handle. `tick` accepts real elapsed seconds but always
@@ -112,6 +123,8 @@ export interface GameHandle {
   readonly fixedDt: number;
   tick(realDtSeconds: number): void;
   input(action: InputAction, held: boolean): void;
+  /** Restarts the run with the same seed (or a new one) and resets state. */
+  restart(seed?: number): void;
   readonly state: RunState;
   readonly events: GameEvent[];
 }

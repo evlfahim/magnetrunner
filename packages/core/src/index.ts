@@ -15,6 +15,9 @@ export {
 } from './sim.js';
 export type { CreateGameOptions } from './sim.js';
 
+export { BEST_SCORE_KEY, createMemoryStorage } from './storage.js';
+export type { StorageAdapter } from './storage.js';
+
 export { createRng } from './rng.js';
 export type { Rng } from './rng.js';
 
