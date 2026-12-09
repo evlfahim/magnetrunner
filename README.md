@@ -36,6 +36,126 @@ npm run sim -- --seed 42 --ticks 3000   # headless bot run
 | `npm run bench`    | Performance + size gates (see below)                    |
 | `npm run sim`      | Headless CLI bot (see below)                            |
 
+## Controls
+
+There is no jump button — the flip switch is your only input.
+
+| Input                          | Action                                              |
+| ------------------------------ | --------------------------------------------------- |
+| **Hold Space** (or pointer)    | Charge the flux meter (0 → 1 in ~250ms)             |
+| **Release Space** at full flux | Flip polarity (+1 ↔ −1)                             |
+| **Release Space** before full  | Flip rejected, meter resets (a 1-frame tap never flips) |
+| **R**                          | Restart a dead run (same seed)                      |
+
+How the mechanic plays out:
+
+- **Steel tiles** attract you when your polarity is *opposite* to theirs and
+  repel you when it matches. **Magnet tiles** invert that mapping.
+- **Gates** are polarity-locked: pass with the matching polarity to score, or
+  take damage and lose your combo on a mismatch.
+- Holding the switch drains your flux budget, so spamming the switch burns
+  charge instead of refilling it — deliberate holds only.
+- Score and combo only accrue when a tile field actually applied force and the
+  tile was shattered or collected.
+
+## Tuning constants
+
+All simulation knobs live in `DEFAULT_CONFIG` (`packages/core/src/sim.ts`) and
+can be overridden per run via `createGame({ config: { … } })`.
+
+| Constant                  | Default    | What it controls                                        |
+| ------------------------- | ---------- | ------------------------------------------------------- |
+| `gravity`                 | `1800`     | Downward acceleration (world units/s², y grows down)    |
+| `runSpeed`                | `260`      | Baseline horizontal speed (world units/s)               |
+| `groundY`                 | `400`      | Ground line height in world units                       |
+| `tileSpawnAhead`          | `900`      | How far ahead of the player the world is generated      |
+| `tileCullBehind`          | `300`      | How far behind the player tiles are culled              |
+| `chargeTime`              | `0.25`     | Seconds of holding to fully charge a flip (~250ms)      |
+| `fluxDecayRate`           | `0.35`     | Flux drained per second while the switch is *not* held  |
+| `fluxDrainRate`           | `0.5`      | Flux drained per second while the switch *is* held (net charge rate = `1/chargeTime − fluxDrainRate`) |
+| `fieldConstant`           | `15,000,000` | Coulomb constant k in F = k·q₁·q₂/d²                  |
+| `activeRadius`            | `240`      | Tile fields only reach this far from the tile center    |
+| `groundFriction`          | `6`        | Grounded horizontal-velocity decay rate toward `runSpeed` |
+| `wallBounceRestitution`   | `0.6`      | Fraction of horizontal speed kept on a wall bounce      |
+| `minRunSpeed`             | `60`       | Floor on horizontal speed (the runner never stalls)     |
+| `difficultyRampDistance`  | `12,000`   | Distance over which the difficulty ramp saturates       |
+| `gapWidthScaleMin/Max`    | `1` → `1.15` | Gap width multiplier across the ramp                  |
+| `gateChanceMin/Max`       | `0.2` → `0.3` | Gate frequency across the ramp                        |
+| `runSpeedScaleMax/Min`    | `1` → `0.92` | Run-speed slack across the ramp                       |
+| `gapFloorDropMax/Min`     | `60` → `20` | Gap floor drop below ground across the ramp            |
+| `gapWidthTradeoff`        | `0.8`      | Share of run-speed slack spent widening gaps vs. lowering floors (keeps jump reach — and fairness — constant) |
+
+Scoring constants live in `packages/core/src/interactions.ts`
+(`TILE_SCORE`, `COMBO_BONUS_PER_LEVEL`, `COMBO_BONUS_CAP`, `GATE_FAIL_DAMAGE`,
+`START_HEALTH`).
+
+## Wrapping the core as a plugin
+
+`packages/core` is a DOM-free package (`@magnetrunner/core`) with zero runtime
+dependencies. Any host can embed it through one factory plus two adapters:
+
+```ts
+import { createGame } from '@magnetrunner/core';
+
+const game = createGame({
+  seed: 42,                          // optional; defaults to 1
+  config: { runSpeed: 300 },         // optional; merged over DEFAULT_CONFIG
+  storage: {                         // optional; best-score persistence
+    get: (key) => myStore.getItem(key),
+    set: (key, value) => myStore.setItem(key, value),
+  },
+});
+```
+
+The returned `GameHandle` is the entire plugin surface:
+
+| Member                    | Role                                                        |
+| ------------------------- | ----------------------------------------------------------- |
+| `tick(realDtSeconds)`     | Advance the sim (internally fixed-timestep at 60Hz)         |
+| `input('flip', held)`     | Forward a press/release of the flip switch                  |
+| `restart(seed?)`          | Reset the run (same seed, or a new one)                     |
+| `state`                   | Read-only `RunState` snapshot (player, world, score, combo) |
+| `events`                  | Event queue to drain each frame (`tileShattered`, `gatePassed`, `died`, …) |
+| `name` / `version` / `fixedDt` | Metadata                                               |
+
+### Host input adapter
+
+Map host input to `game.input(action, held)` and never touch state directly.
+`apps/web/src/input.ts` is a reference implementation: it listens for
+keydown/keyup/pointerdown/pointerup, dedupes per physical press, and forwards
+`input('flip', true/false)` plus a restart key gated by `state.status`.
+
+### Host render adapter
+
+Read `game.state` each frame and draw it. `apps/web/src/renderer.ts` is the
+reference: `renderFrame(ctx, state, config, view)` consumes a `RunState`
+snapshot and draws it with Canvas2D — it imports only *types* from the core
+and never mutates the state it renders (a test asserts both properties).
+Drain `game.events` once per frame for presentation effects (particles,
+screen shake, audio); `apps/web/src/juice.ts` shows the pattern, including
+force-scaled shake via the pure `netForceMagnitude()` helper.
+
+### Minimal host loop
+
+```ts
+const game = createGame({ seed: 42 });
+let last = performance.now();
+function frame(now: number) {
+  const realDt = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  game.tick(realDt);
+  const events = game.events.splice(0, game.events.length); // drain once
+  render(game.state, events);                               // host renderer
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+```
+
+Because the sim is deterministic and fixed-timestep, any run can be replayed
+or verified: the same seed + tick sequence always produces identical state,
+which is what makes the headless bot (`npm run sim`) a valid fairness
+regression harness.
+
 ## Performance and size gates (`npm run bench`)
 
 `packages/core/src/bench.ts` implements two budgets, enforced both by the
@@ -127,7 +247,7 @@ Notes:
 
 ## Status
 
-Steps 1–15 of the plan are complete: core types, a seeded mulberry32 RNG (`createRng(seed)`), a
+Steps 1–18 of the plan are complete: core types, a seeded mulberry32 RNG (`createRng(seed)`), a
 fixed-timestep loop (`createFixedTimestep`), seeded world generation
 (`packages/core/src/worldgen.ts`), the charge-to-flip polarity mechanic, the
 inverse-square force field (`packages/core/src/forcefield.ts`), player
@@ -269,6 +389,11 @@ Performance and size gates (step 17): `packages/core/src/bench.ts` exposes
 them into `npm run bench` (exit code 1 on failure), and
 `packages/core/test/bench.test.ts` re-runs both gates inside `npm test` so
 the budgets are enforced on every test run.
+
+Documentation (step 18): this README documents how to run the project
+(`npm install && npm run dev`, `npm test`, `npm run sim`), the controls, the
+full tuning-constants table, and how to wrap the core as a plugin via
+`createGame()` plus a host input/render adapter.
 
 ## Validation
 
