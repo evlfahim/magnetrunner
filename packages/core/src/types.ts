@@ -96,6 +96,27 @@ export interface GameConfig {
   wallBounceRestitution: number;
   /** Minimum horizontal speed the runner maintains (never fully stalls). */
   minRunSpeed: number;
+  /** Distance (world units) over which the difficulty ramp saturates. */
+  difficultyRampDistance: number;
+  /** Gap width multiplier at distance 0 → at ramp saturation. */
+  gapWidthScaleMin: number;
+  gapWidthScaleMax: number;
+  /** Gate branch probability at distance 0 → at ramp saturation. */
+  gateChanceMin: number;
+  gateChanceMax: number;
+  /** Run speed multiplier: max at distance 0 → min at ramp saturation. */
+  runSpeedScaleMax: number;
+  runSpeedScaleMin: number;
+  /** Gap floor drop below the ground line: max at distance 0 → min at saturation. */
+  gapFloorDropMax: number;
+  gapFloorDropMin: number;
+  /**
+   * How much of the run-speed slack is spent on widening gaps versus
+   * lowering gap floors, as a fraction in [0, 1]. The two effects trade
+   * off so the reachable jump arc (and therefore gap fairness) stays
+   * constant across the ramp.
+   */
+  gapWidthTradeoff: number;
 }
 
 /** Events emitted by the simulation for the juice layer / adapters. */

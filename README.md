@@ -34,7 +34,7 @@ npm run build    # type-check + build core (tsc) and web (vite)
 
 ## Status
 
-Step 11 of the plan: core types, a seeded mulberry32 RNG (`createRng(seed)`), a
+Step 13 of the plan: core types, a seeded mulberry32 RNG (`createRng(seed)`), a
 fixed-timestep loop (`createFixedTimestep`), seeded world generation
 (`packages/core/src/worldgen.ts`), the charge-to-flip polarity mechanic, the
 inverse-square force field (`packages/core/src/forcefield.ts`), player
@@ -122,3 +122,21 @@ state driven only by state snapshots and the event queue:
 event-count assertions: a real 600-tick run produces exactly one burst
 per consumed tile, and every mapped event plays exactly one oscillator
 blip.
+
+Difficulty ramp and daily seed (step 13): `packages/core/src/difficulty.ts`
+exposes `difficultyAtDistance(distance, config)` — a pure, clamped ramp
+over distance travelled. As distance grows, `gapWidthScale` and
+`gateChance` rise (harder layout) while `runSpeedScale` and
+`gapFloorDrop` fall (less slack), saturating at
+`difficultyRampDistance` (12,000 units). The world generator consumes a
+`DifficultyProfile` at generation time (the sim passes the profile for the
+generation frontier), and gap widths are computed against the
+difficulty-scaled jump reach so fairness invariants survive at full
+difficulty. `packages/core/src/daily.ts` adds daily-seed mode:
+`dailySeed(year, month, day)` is a pure FNV-1a hash of the UTC calendar
+date (validated, leap-year aware) and `dailySeedForDate(date)` reads a
+`Date`'s UTC components — so every player gets the same world on the same
+day, fully deterministically. `packages/core/test/difficultyDaily.test.ts`
+asserts monotonicity across distance for 20 seeds (plus a dense sweep and
+saturation check), that ramped worlds stay fair, and the daily-seed
+hashing rules.

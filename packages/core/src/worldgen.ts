@@ -17,6 +17,7 @@
  */
 
 import type { Rng } from './rng.js';
+import type { DifficultyProfile } from './difficulty.js';
 import type { GameConfig, Tile, TileKind } from './types.js';
 
 /** Vertical band (above the ground line) where tiles may be placed. */
@@ -86,6 +87,12 @@ interface WorldgenOptions {
   span: number;
   /** First tile id to assign. */
   nextTileId: number;
+  /**
+   * Difficulty profile (step 13) applied to this stretch of world. When
+   * omitted, generation uses the baseline (easiest) parameters, keeping
+   * the generator backward-compatible and deterministic.
+   */
+  difficulty?: DifficultyProfile;
 }
 
 /**
@@ -98,17 +105,23 @@ export function generateSegment(
   out: GeneratedWorld,
   cursorX: number,
   forceKind?: 'run' | 'gap' | 'gate',
+  difficulty?: DifficultyProfile,
 ): { segment: Segment; endX: number } {
+  // Difficulty ramp (step 13): gate frequency rises with distance; the
+  // baseline thresholds are 0.5 (run) and 0.8 (gap) without a profile.
+  const gateChance = difficulty?.gateChance ?? 0.2;
+  const runThreshold = 1 - 2 * gateChance;
+  const gapThreshold = 1 - gateChance;
   const roll = forceKind
     ? forceKind === 'run'
-      ? 0.25 // run branch: roll < 0.5
+      ? runThreshold / 2 // run branch: roll < runThreshold
       : forceKind === 'gap'
-        ? 0.65 // gap branch: 0.5 <= roll < 0.8
-        : 0.9 // gate branch: roll >= 0.8
+        ? runThreshold + (gapThreshold - runThreshold) / 2 // gap branch
+        : (gapThreshold + 1) / 2 // gate branch: roll >= gapThreshold
     : rng.next();
   const reach = baselineJumpReach(config);
 
-  if (roll < 0.5) {
+  if (roll < runThreshold) {
     // --- Tile run: 2..5 tiles sharing one polarity sign. ---
     const count = 2 + rng.nextInt(4);
     const charge: 1 | -1 = rng.next() < 0.5 ? 1 : -1;
@@ -139,10 +152,20 @@ export function generateSegment(
     return { segment, endX: x };
   }
 
-  if (roll < 0.8) {
-    // --- Gap: strictly shorter than the baseline jump reach. ---
-    const width = rng.range(60, reach * 0.8);
-    const floorY = config.groundY - rng.range(0, 60);
+  if (roll < gapThreshold) {
+    // --- Gap: strictly shorter than the difficulty-scaled jump reach. ---
+    // The ramp widens gaps (gapWidthScale) while run speed shrinks
+    // (runSpeedScale); the reach below uses the effective speed, and the
+    // 0.8 factor keeps every gap strictly inside the reach at any
+    // difficulty.
+    const widthScale = difficulty?.gapWidthScale ?? 1;
+    const speedScale = difficulty?.runSpeedScale ?? 1;
+    const effectiveReach = reach * speedScale;
+    const width = rng.range(60, effectiveReach * 0.8 * widthScale);
+    // Gap floors drop below the ground line by a difficulty-scaled amount
+    // (gapFloorDrop), never below the ground line itself.
+    const floorDrop = difficulty?.gapFloorDrop ?? 60;
+    const floorY = config.groundY - rng.range(0, floorDrop);
     const segment: Gap = {
       kind: 'gap',
       startX: cursorX,
@@ -153,7 +176,7 @@ export function generateSegment(
     // Guarantee a polarity solution: a gap is always followed by a tile
     // run (steel attracts the opposite polarity, magnets repel), so the
     // player can always choose a polarity that yields a usable force.
-    const { endX } = generateSegment(rng, config, out, segment.endX, 'run');
+    const { endX } = generateSegment(rng, config, out, segment.endX, 'run', difficulty);
     return { segment, endX };
   }
 
@@ -197,13 +220,13 @@ export function generateWorld(
   // seeded rolls never produced one, force a gate just past the span.
   let sawGate = false;
   while (cursorX < limit) {
-    const { segment, endX } = generateSegment(rng, config, out, cursorX, forced);
+    const { segment, endX } = generateSegment(rng, config, out, cursorX, forced, options.difficulty);
     if (segment.kind === 'gate') sawGate = true;
     forced = undefined;
     cursorX = endX;
   }
   if (!sawGate) {
-    generateSegment(rng, config, out, cursorX, 'gate');
+    generateSegment(rng, config, out, cursorX, 'gate', options.difficulty);
   }
   return out;
 }

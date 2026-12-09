@@ -71,6 +71,11 @@ export {
 } from './worldgen.js';
 export type { GeneratedWorld, Segment, TileRun, Gap, Gate } from './worldgen.js';
 
+export { difficultyAtDistance, effectiveRunSpeed } from './difficulty.js';
+export type { DifficultyProfile } from './difficulty.js';
+
+export { dailySeed, dailySeedForDate } from './daily.js';
+
 export type {
   GameConfig,
   GameEvent,

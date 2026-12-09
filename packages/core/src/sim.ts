@@ -8,6 +8,7 @@
  */
 
 import { createFixedTimestep } from './loop.js';
+import { difficultyAtDistance } from './difficulty.js';
 import {
   applyTileInteraction,
   resolveTileInteractions,
@@ -71,6 +72,26 @@ export const DEFAULT_CONFIG: GameConfig = {
   wallBounceRestitution: 0.6,
   /** The runner never fully stalls: horizontal speed floors here. */
   minRunSpeed: 60,
+  /** Difficulty ramp (step 13): saturates after ~12000 world units. */
+  difficultyRampDistance: 12_000,
+  /** Gaps widen from 1.0× to 1.15× of the baseline width range. */
+  gapWidthScaleMin: 1,
+  gapWidthScaleMax: 1.15,
+  /** Gate frequency rises from 20% to 30% of segment rolls. */
+  gateChanceMin: 0.2,
+  gateChanceMax: 0.3,
+  /** Run speed slack shrinks from 1.0× to 0.92× as distance grows. */
+  runSpeedScaleMax: 1,
+  runSpeedScaleMin: 0.92,
+  /** Gap floors drop up to 60px below ground early, tightening to 20px. */
+  gapFloorDropMax: 60,
+  gapFloorDropMin: 20,
+  /**
+   * Gap widening consumes 80% of the run-speed slack (the remaining 20%
+   * goes to lowering gap floors), so the reachable jump arc — and gap
+   * fairness — stays constant across the whole ramp.
+   */
+  gapWidthTradeoff: 0.8,
 };
 
 export interface CreateGameOptions {
@@ -232,13 +253,16 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
       maybePersistBestScore();
     }
 
-    // Stream world generation ahead of the player.
+    // Stream world generation ahead of the player. The difficulty ramp
+    // (step 13) is a pure function of the generation frontier's distance,
+    // so the same seed always yields the same world.
     const targetX = player.pos.x + config.tileSpawnAhead;
     if (targetX > generatedUpTo) {
       const generated = generateWorld(rng, config, {
         startX: generatedUpTo,
         span: targetX - generatedUpTo,
         nextTileId: world.nextTileId,
+        difficulty: difficultyAtDistance(generatedUpTo, config),
       });
       // Advance the frontier by the generated span; the generator always
       // emits at least one segment per call, so this terminates.
