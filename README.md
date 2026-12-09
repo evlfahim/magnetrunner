@@ -34,7 +34,7 @@ npm run build    # type-check + build core (tsc) and web (vite)
 
 ## Status
 
-Step 10 of the plan: core types, a seeded mulberry32 RNG (`createRng(seed)`), a
+Step 11 of the plan: core types, a seeded mulberry32 RNG (`createRng(seed)`), a
 fixed-timestep loop (`createFixedTimestep`), seeded world generation
 (`packages/core/src/worldgen.ts`), the charge-to-flip polarity mechanic, the
 inverse-square force field (`packages/core/src/forcefield.ts`), player
@@ -85,4 +85,19 @@ touches localStorage directly. Death persists the best score (emitting
 `bestScoreUpdated`), and `game.restart(seed?)` resets the run while carrying
 the best score over. `packages/core/test/fluxLifecycle.test.ts` verifies the
 budget (spam can never refill the meter) and the full lifecycle with an
-in-memory adapter. The renderer lands in step 11.
+in-memory adapter.
+
+Web adapter (step 11): `apps/web/src/renderer.ts` draws a `RunState`
+snapshot with Canvas2D — polarity-tinted player disc with a flux charge
+ring, per-kind tile palette, ground line, HUD (score/combo/best/health/
+seed/distance), and a death overlay. It imports only *types* from the core
+and never mutates the state it renders. `apps/web/src/input.ts` maps
+keyboard/pointer events to `game.input('flip', held)` (deduped per
+physical press) and a restart key gated by the host's run status.
+`apps/web/src/main.ts` is the thin host loop: `tick(realDt)` →
+`renderFrame(...)` → `requestAnimationFrame`, with best-score persistence
+through a localStorage-backed `StorageAdapter`. `apps/web/test/renderer.test.ts`
+asserts (a) a static import scan proves the renderer/input modules import
+no core mutators, (b) a stubbed render pass against a recording Canvas2D
+stub leaves the `RunState` deeply unchanged, and (c) the input adapter
+forwards press/release correctly.
