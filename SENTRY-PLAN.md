@@ -43,7 +43,7 @@ Core lives in `packages/core` as a DOM-free TypeScript package exporting `create
 - [x] 10. Implement the flux budget drain and run lifecycle (start, death, restart, best score) behind a storage adapter interface, with tests using an in-memory adapter and asserting flux cannot be refilled by spamming the switch.
 - [x] 11. Build the Canvas2D renderer and input layer in `apps/web` reading core state only, plus a test that the renderer module imports no core mutators and a stubbed render pass leaves state unchanged.
 - [x] 12. Add the juice layer: polarity-tinted trails, force-scaled screen shake, particle bursts on shatter, and WebAudio oscillator SFX with no asset files; verify with a headless event-count test.
-- [ ] 13. Add the difficulty ramp and daily-seed mode, with a test asserting difficulty parameters are monotonic across distance for 20 seeds.
+- [x] 13. Add the difficulty ramp and daily-seed mode, with a test asserting difficulty parameters are monotonic across distance for 20 seeds.
 - [ ] 14. Add the headless CLI bot `npm run sim -- --seed N --ticks 3000` using a simple pull policy, and a test asserting the bot clears a baseline score threshold on 5 seeds (level-fairness regression).
 - [ ] 15. Add performance and size gates: `npm run bench` asserting sim tick under 4ms with 1000 live tiles and the web bundle under 200KB gzipped, wired into `npm test`.
 - [ ] 16. Write the README: how to run (`npm install && npm run dev`, `npm test`, `npm run sim`), controls, tuning constants table, and how to wrap the core as a plugin via `createGame()` plus a host input/render adapter.
