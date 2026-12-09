@@ -12,6 +12,7 @@
     "test": "vitest run",
     "build": "npm run build -w @magnetrunner/core && npm run build -w @magnetrunner/web",
     "dev": "npm run dev -w @magnetrunner/web",
+    "sim": "npm run sim -w @magnetrunner/core --",
     "typecheck": "tsc -b packages/core apps/web"
   },
   "devDependencies": {

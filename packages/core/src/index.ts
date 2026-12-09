@@ -76,6 +76,14 @@ export type { DifficultyProfile } from './difficulty.js';
 
 export { dailySeed, dailySeedForDate } from './daily.js';
 
+export {
+  createBotPolicy,
+  runBot,
+  DEFAULT_BOT_LOOK_AHEAD,
+  DEFAULT_BOT_GATE_LEAD,
+} from './bot.js';
+export type { BotPolicy, BotPolicyOptions, BotRunResult } from './bot.js';
+
 export type {
   GameConfig,
   GameEvent,
