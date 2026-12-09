@@ -21,6 +21,7 @@ npm install
 npm run dev      # start the Vite dev server (apps/web)
 npm test         # run the Vitest suite (core + web)
 npm run build    # type-check + build core (tsc) and web (vite)
+npm run bench    # performance + size gates (sim tick < 4ms, bundle < 200KB gz)
 npm run sim -- --seed 42 --ticks 3000   # headless bot run
 ```
 
@@ -32,7 +33,55 @@ npm run sim -- --seed 42 --ticks 3000   # headless bot run
 | `npm test`         | Vitest across `packages/*/test` and `apps/*/test`       |
 | `npm run build`    | Builds `packages/core` then `apps/web`                  |
 | `npm run typecheck`| `tsc -b` across both packages                           |
+| `npm run bench`    | Performance + size gates (see below)                    |
 | `npm run sim`      | Headless CLI bot (see below)                            |
+
+## Performance and size gates (`npm run bench`)
+
+`packages/core/src/bench.ts` implements two budgets, enforced both by the
+CLI and (for the sim tick) inside `npm test` via
+`packages/core/test/bench.test.ts`:
+
+1. **Sim tick budget** — the mean duration of a fixed-timestep tick must be
+   under **4ms** while the world carries at least **1000 live tiles**. The
+   harness injects a synthetic 1000-tile field (steel/magnet/gate cycling,
+   dense grid) into a real `createGame()` instance, runs 60 warm-up ticks,
+   then times 300 individual ticks with `process.hrtime.bigint()`.
+2. **Bundle size budget** — the total **gzipped** size of every JS asset
+   under `apps/web/dist/assets` must be under **200KB**. The harness gzips
+   each asset with `node:zlib` (level 9) and sums the compressed sizes, so
+   the number matches what a browser would actually download.
+
+```sh
+npm run build   # the bundle gate needs build output
+npm run bench
+```
+
+Example output:
+
+```
+MagnetRunner performance + size gates
+
+[1/2] sim tick: mean < 4ms with 1000 live tiles (60 warm-up + 300 timed ticks)
+      tiles=1010 mean=0.038ms p95=0.092ms max=0.190ms
+      PASS
+
+[2/2] web bundle: total gzipped < 200.0 KB
+      index-Kz7El4fK.js: 15.1 KB raw → 6.0 KB gzipped
+      total: 6.0 KB gzipped
+      PASS
+
+bench: all gates passed
+```
+
+Notes:
+
+- The CLI exits with code `1` when either gate fails, so it is CI-safe.
+- The bundle gate fails loudly when `apps/web/dist` is missing (run
+  `npm run build` first); the `npm test` copy of the gate skips instead, so
+  a fresh clone can run `npm test` before building.
+- Observed margins are huge: ~0.04ms/tick against the 4ms budget (~100×
+  headroom) and ~6KB gzipped against the 200KB budget (~33× headroom).
 
 ## Headless sim bot (`npm run sim`)
 
@@ -212,13 +261,23 @@ comes from real physics interactions rather than a freebie), determinism
 (two runs of seed 42 produce identical `BotRunResult`s), and survival under
 a longer 4000-tick budget.
 
+Performance and size gates (step 17): `packages/core/src/bench.ts` exposes
+`runTickBenchmark()` (mean tick < 4ms with 1000 live tiles, timed with
+`process.hrtime.bigint()` over 300 ticks after 60 warm-up ticks) and
+`runBundleBenchmark()` (total gzipped JS assets under `apps/web/dist/assets`
+< 200KB, measured with `node:zlib`). `packages/core/src/benchCli.ts` wires
+them into `npm run bench` (exit code 1 on failure), and
+`packages/core/test/bench.test.ts` re-runs both gates inside `npm test` so
+the budgets are enforced on every test run.
+
 ## Validation
 
-Full suite as of step 16:
+Full suite as of step 17:
 
 ```sh
-npm test                                    # 13 files, 108 tests passing
+npm test                                    # 14 files, 111 tests passing
 npm run typecheck                           # clean
 npm run build                               # core tsc + web vite (6.10 kB gzipped JS)
+npm run bench                               # tick 0.04ms/tick, bundle 6.0 kB gz — both PASS
 npm run sim -- --seed 42 --ticks 3000       # score 1220, survived
 ```
