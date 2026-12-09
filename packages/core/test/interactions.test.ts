@@ -244,22 +244,29 @@ describe('live simulation integration', () => {
     const game = createGame({ seed: 7 });
     let lastScore = game.state.score;
     let lastCombo = game.state.combo;
+    // Track how many events have been emitted so each iteration can collect
+    // exactly the batch produced by that tick (no tick-offset filtering).
+    let seenEvents = game.events.length;
 
     for (let i = 0; i < 1200; i++) {
       // Hold the switch periodically so polarity flips happen mid-run.
       if (i % 30 === 0) game.input('flip', true);
       if (i % 30 === 20) game.input('flip', false);
+      const eventsBefore = game.events.length;
       game.tick(FIXED_DT);
+
+      // Accumulate ALL events emitted since the last check into a local
+      // batch. This covers input events (stamped pre-tick) and sim events
+      // (stamped post-increment) without relying on tick arithmetic.
+      const batch = game.events.slice(eventsBefore);
+      seenEvents = game.events.length;
 
       const { score, combo, world } = game.state;
       if (score !== lastScore || combo !== lastCombo) {
-        // Events are stamped with the tick that produced them (pre-increment
-        // world.tick), so the current tick's events carry tick = world.tick - 1.
-        const currentTickEvents = game.events.filter((e) => e.tick === world.tick - 1);
-        const scoringEvents = currentTickEvents.filter(
+        const scoringEvents = batch.filter(
           (e) => e.type === 'tileShattered' || e.type === 'tileCollected' || e.type === 'gatePassed',
         );
-        const gateFails = currentTickEvents.filter((e) => e.type === 'gateFailed');
+        const gateFails = batch.filter((e) => e.type === 'gateFailed');
         if (score !== lastScore) {
           // A score change must come from a scoring (consumed-tile) event.
           expect(scoringEvents.length).toBeGreaterThan(0);
@@ -277,6 +284,7 @@ describe('live simulation integration', () => {
       lastCombo = combo;
       if (game.state.status === 'dead') break;
     }
+    expect(seenEvents).toBe(game.events.length);
 
     // The run must have produced at least one scoring event overall.
     const totalScoring = game.events.filter(

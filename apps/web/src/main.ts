@@ -7,10 +7,10 @@ import { createGame } from '@magnetrunner/core';
  */
 const game = createGame();
 const status = document.getElementById('status');
-const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
+const canvas = document.getElementById('game') as HTMLCanvasElement | null;
+const ctx = canvas?.getContext('2d') ?? null;
 
-if (ctx) {
+if (ctx && canvas) {
   ctx.fillStyle = '#11151f';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = '#7fd1ff';

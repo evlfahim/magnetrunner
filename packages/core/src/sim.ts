@@ -147,8 +147,9 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
       config,
     );
     for (const outcome of interactions.outcomes) {
+      if (outcome.kind === 'none') continue;
       const tile = state.world.tiles.find((t) => t.id === outcome.tileId);
-      if (tile && outcome.kind !== 'none' && outcome.kind !== 'gateFail') {
+      if (tile && outcome.kind !== 'gateFail') {
         tile.consumed = true;
       }
       switch (outcome.kind) {
@@ -173,8 +174,6 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
           state.combo = 0;
           player.health -= outcome.damage;
           events.push({ type: 'gateFailed', tileId: outcome.tileId, damage: outcome.damage, tick: world.tick });
-          break;
-        case 'none':
           break;
       }
     }
