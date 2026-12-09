@@ -34,6 +34,9 @@ npm run build    # type-check + build core (tsc) and web (vite)
 
 ## Status
 
-Step 1 of the plan: scaffold with a passing smoke test that imports the core entry
-point. The core currently exposes `createGame()` returning a minimal handle; the
-physics, world generation, and renderer land in later steps.
+Step 2 of the plan: core types (`Player`, `Tile`, `World`, `RunState`, `InputAction`),
+a seeded mulberry32 RNG (`createRng(seed)`), and a fixed-timestep loop
+(`createFixedTimestep`). `createGame({ seed })` runs a deterministic 60 Hz
+simulation — two runs of the same seed produce identical state hashes after 600
+ticks (asserted in `packages/core/test/determinism.test.ts`). Forces, charge-to-flip,
+world generation, and the renderer land in later steps.

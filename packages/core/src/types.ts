@@ -1,0 +1,97 @@
+/**
+ * Core domain types for MagnetRunner.
+ *
+ * Everything here is plain data (no classes, no DOM) so the simulation can
+ * be serialized, hashed, and replayed deterministically.
+ */
+
+/** Discrete actions the host adapter can forward into the simulation. */
+export type InputAction = 'flip';
+
+/** Signed polarity. +1 = north, -1 = south. */
+export type Polarity = 1 | -1;
+
+/** Tile classes: steel attracts opposite polarity, magnets repel, gates lock. */
+export type TileKind = 'steel' | 'magnet' | 'gate';
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+export interface Player {
+  /** World-space position (y grows downward; ground is at config.groundY). */
+  pos: Vec2;
+  vel: Vec2;
+  /** Current polarity; only a fully charged release flips it (step 4). */
+  polarity: Polarity;
+  /** Charge accumulator 0..1 for the charge-to-flip mechanic. */
+  flux: number;
+  onGround: boolean;
+  alive: boolean;
+}
+
+export interface Tile {
+  id: number;
+  kind: TileKind;
+  pos: Vec2;
+  size: Vec2;
+  /** Signed field strength; sign encodes attract/repel behavior per kind. */
+  charge: number;
+  /** True once shattered or collected; culled tiles are removed from World. */
+  consumed: boolean;
+}
+
+export interface World {
+  seed: number;
+  /** Number of fixed ticks simulated so far. */
+  tick: number;
+  /** Horizontal distance travelled (player.x at spawn is 0). */
+  distance: number;
+  tiles: Tile[];
+  nextTileId: number;
+}
+
+export type RunStatus = 'running' | 'dead';
+
+export interface RunState {
+  status: RunStatus;
+  player: Player;
+  world: World;
+  score: number;
+  combo: number;
+}
+
+/** Tunable simulation constants; every value must be a finite number. */
+export interface GameConfig {
+  gravity: number;
+  runSpeed: number;
+  groundY: number;
+  /** Spawn a new tile every N fixed ticks. */
+  tileSpawnInterval: number;
+  /** Horizontal distance ahead of the player where tiles appear. */
+  tileSpawnAhead: number;
+  /** Cull tiles this far behind the player. */
+  tileCullBehind: number;
+}
+
+/** Events emitted by the simulation for the juice layer / adapters. */
+export type GameEvent =
+  | { type: 'flip'; held: boolean; tick: number }
+  | { type: 'tileSpawned'; tileId: number; kind: TileKind; tick: number }
+  | { type: 'died'; tick: number };
+
+/**
+ * The public game handle. `tick` accepts real elapsed seconds but always
+ * advances the simulation in fixed steps, so any sequence of tick calls
+ * with the same seed produces identical state.
+ */
+export interface GameHandle {
+  readonly name: string;
+  readonly version: string;
+  readonly fixedDt: number;
+  tick(realDtSeconds: number): void;
+  input(action: InputAction, held: boolean): void;
+  readonly state: RunState;
+  readonly events: GameEvent[];
+}

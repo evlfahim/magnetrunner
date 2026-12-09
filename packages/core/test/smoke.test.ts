@@ -9,16 +9,19 @@ describe('core entry point (smoke)', () => {
   });
 
   it('createGame returns a valid handle', () => {
-    const game = createGame();
+    const game = createGame({ seed: 1 });
     expect(game.name).toBe(GAME_NAME);
     expect(game.version).toBe(CORE_VERSION);
     expect(game.fixedDt).toBe(FIXED_DT);
+    expect(game.state.status).toBe('running');
+    expect(game.state.player.alive).toBe(true);
   });
 
   it('core entry point has no DOM references', async () => {
-    const source = await import('node:fs/promises').then((fs) =>
-      fs.readFile(new URL('../src/index.ts', import.meta.url), 'utf8'),
-    );
-    expect(source).not.toMatch(/\b(window|document|canvas|AudioContext)\b/);
+    const fs = await import('node:fs/promises');
+    for (const file of ['index.ts', 'sim.ts', 'rng.ts', 'loop.ts', 'types.ts']) {
+      const source = await fs.readFile(new URL(`../src/${file}`, import.meta.url), 'utf8');
+      expect(source, file).not.toMatch(/\b(window|document|canvas|AudioContext)\b/);
+    }
   });
 });
