@@ -253,23 +253,24 @@ describe('live simulation integration', () => {
 
       const { score, combo, world } = game.state;
       if (score !== lastScore || combo !== lastCombo) {
-        // A scoring tick must have consumed at least one tile this tick.
-        // Consumed tiles are culled at the end of the same tick, so the
-        // proof of consumption is the scoring event itself plus the event
-        // count: every scoring event corresponds to a tile that was consumed
-        // (resolveTileInteractions marks it before emitting).
-        const scoringEvents = game.events.filter(
-          (e) =>
-            (e.type === 'tileShattered' || e.type === 'tileCollected' || e.type === 'gatePassed') &&
-            e.tick === world.tick,
+        // Events are stamped with the tick that produced them (pre-increment
+        // world.tick), so the current tick's events carry tick = world.tick - 1.
+        const currentTickEvents = game.events.filter((e) => e.tick === world.tick - 1);
+        const scoringEvents = currentTickEvents.filter(
+          (e) => e.type === 'tileShattered' || e.type === 'tileCollected' || e.type === 'gatePassed',
         );
-        expect(scoringEvents.length).toBeGreaterThan(0);
+        const gateFails = currentTickEvents.filter((e) => e.type === 'gateFailed');
+        if (score !== lastScore) {
+          // A score change must come from a scoring (consumed-tile) event.
+          expect(scoringEvents.length).toBeGreaterThan(0);
+        } else {
+          // Combo-only change: either a scoring event or a gate-fail reset.
+          expect(scoringEvents.length + gateFails.length).toBeGreaterThan(0);
+        }
         // Every scoring event references a tile that is now consumed or culled.
         for (const e of scoringEvents) {
-          if (e.type === 'tileShattered' || e.type === 'tileCollected' || e.type === 'gatePassed') {
-            const tile = world.tiles.find((t) => t.id === e.tileId);
-            expect(tile === undefined || tile.consumed).toBe(true);
-          }
+          const tile = world.tiles.find((t) => t.id === e.tileId);
+          expect(tile === undefined || tile.consumed).toBe(true);
         }
       }
       lastScore = score;
