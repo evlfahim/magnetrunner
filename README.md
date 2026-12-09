@@ -1,0 +1,39 @@
+# MagnetRunner
+
+A browser endless runner where you have almost no jump control — instead you hold to
+charge a polarity flip and get slung through the level by attracting or repelling from
+steel and magnet tiles mid-air.
+
+## Repo layout
+
+```
+packages/core   DOM-free deterministic simulation core (@magnetrunner/core)
+apps/web        Vite + Canvas2D adapter shell (@magnetrunner/web)
+```
+
+The core exports `createGame()` and must never import browser globals; the web app is
+only an adapter that reads core state and forwards input.
+
+## Getting started
+
+```sh
+npm install
+npm run dev      # start the Vite dev server (apps/web)
+npm test         # run the Vitest suite (core + web)
+npm run build    # type-check + build core (tsc) and web (vite)
+```
+
+## Scripts
+
+| Script             | What it does                                            |
+| ------------------ | ------------------------------------------------------- |
+| `npm run dev`      | Vite dev server for the web shell                       |
+| `npm test`         | Vitest across `packages/*/test` and `apps/*/test`       |
+| `npm run build`    | Builds `packages/core` then `apps/web`                  |
+| `npm run typecheck`| `tsc -b` across both packages                           |
+
+## Status
+
+Step 1 of the plan: scaffold with a passing smoke test that imports the core entry
+point. The core currently exposes `createGame()` returning a minimal handle; the
+physics, world generation, and renderer land in later steps.
