@@ -21,6 +21,7 @@ npm install
 npm run dev      # start the Vite dev server (apps/web)
 npm test         # run the Vitest suite (core + web)
 npm run build    # type-check + build core (tsc) and web (vite)
+npm run sim -- --seed 42 --ticks 3000   # headless bot run
 ```
 
 ## Scripts
@@ -31,11 +32,53 @@ npm run build    # type-check + build core (tsc) and web (vite)
 | `npm test`         | Vitest across `packages/*/test` and `apps/*/test`       |
 | `npm run build`    | Builds `packages/core` then `apps/web`                  |
 | `npm run typecheck`| `tsc -b` across both packages                           |
-| `npm run sim`      | Headless CLI bot: `npm run sim -- --seed 42 --ticks 3000 [--daily]` |
+| `npm run sim`      | Headless CLI bot (see below)                            |
+
+## Headless sim bot (`npm run sim`)
+
+`packages/core` is DOM-free, so the whole simulation can be driven from the
+command line. The CLI builds the core (`tsc -b`) and runs the same
+deterministic pull-policy autoplayer used by the level-fairness regression
+test, so a passing CLI run and a passing `npm test` agree by construction.
+
+```sh
+npm run sim -- --seed 42 --ticks 3000
+```
+
+| Flag         | Meaning                                                        | Default |
+| ------------ | -------------------------------------------------------------- | ------- |
+| `--seed <N>` | World seed (uint32)                                             | `1`     |
+| `--ticks <N>`| Fixed ticks to simulate                                         | `3000`  |
+| `--daily`    | Use today's daily seed (UTC calendar date) instead of `--seed`  | off     |
+| `--help`     | Print usage                                                     | —       |
+
+Example output:
+
+```
+MagnetRunner sim bot (seed 42)
+  ticks:     3000 (budget 3000)
+  score:     1220
+  bestCombo: 24
+  distance:  13418.5 world units
+  status:    survived
+  bestScore: 0
+  elapsed:   28ms (0.009ms/tick)
+```
+
+Notes:
+
+- `status` is `survived` when the player consumed the whole tick budget, and
+  `died` when health ran out first (in which case `ticks` is the death tick).
+- `bestScore` is `0` because the CLI uses an in-memory storage adapter — the
+  process is stateless by design.
+- Invalid arguments (non-integer or non-positive `--seed`/`--ticks`, unknown
+  flags) print an error and exit with code `1`, so the CLI is usable in CI.
+- Runs are deterministic: the same seed and tick budget always produce the
+  same score, combo, and distance.
 
 ## Status
 
-Step 13 of the plan: core types, a seeded mulberry32 RNG (`createRng(seed)`), a
+Steps 1–15 of the plan are complete: core types, a seeded mulberry32 RNG (`createRng(seed)`), a
 fixed-timestep loop (`createFixedTimestep`), seeded world generation
 (`packages/core/src/worldgen.ts`), the charge-to-flip polarity mechanic, the
 inverse-square force field (`packages/core/src/forcefield.ts`), player
@@ -158,3 +201,24 @@ contact window), and `validateWorld` rejects any gate outside ground
 contact reach. A failed gate damages exactly once (the tile is marked
 `failed`, never consumed), so one mismatched pass-through costs one
 health point instead of one per contact tick.
+
+Bot level-fairness regression (step 15): `packages/core/test/bot.test.ts`
+runs `runBot` over 5 fairness seeds (1, 7, 42, 1234, 2024) × 3000 ticks and
+asserts each run survives, consumes the full tick budget, and scores at
+least the 1000-point baseline (observed range 1220–1820, so the threshold
+leaves margin while still catching policy or level regressions). It also
+asserts aggregate progress (`distance > 0`, `bestCombo > 0` — proving score
+comes from real physics interactions rather than a freebie), determinism
+(two runs of seed 42 produce identical `BotRunResult`s), and survival under
+a longer 4000-tick budget.
+
+## Validation
+
+Full suite as of step 16:
+
+```sh
+npm test                                    # 13 files, 108 tests passing
+npm run typecheck                           # clean
+npm run build                               # core tsc + web vite (6.10 kB gzipped JS)
+npm run sim -- --seed 42 --ticks 3000       # score 1220, survived
+```
