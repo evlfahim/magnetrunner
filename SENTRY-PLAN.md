@@ -32,7 +32,7 @@ Core lives in `packages/core` as a DOM-free TypeScript package exporting `create
 
 ## Steps
 - [x] 1. Scaffold the repo: npm init, TypeScript, Vite, Vitest, `packages/core` + `apps/web` split, add `npm test` and `npm run build` scripts, and commit a passing smoke test that imports the core entry point.
-- [ ] 2. Define core types (Player, Tile, World, RunState, InputAction) and a seeded RNG plus fixed-timestep loop in `packages/core`, with a test asserting two runs of the same seed produce identical state hashes after 600 ticks.
+- [x] 2. Define core types (Player, Tile, World, RunState, InputAction) and a seeded RNG plus fixed-timestep loop in `packages/core`, with a test asserting two runs of the same seed produce identical state hashes after 600 ticks.
 - [ ] 3. Implement seeded world generation (tile runs, polarity distribution, gaps, polarity-locked gates) and a test over 50 seeds asserting no unreachable gaps and that every gap has a viable polarity solution.
 - [ ] 4. Implement the charge-to-flip polarity mechanic: holding the switch accumulates flux 0→1 over ~250ms and only a charged release flips polarity; test across 5 seeds that a single 1-frame tap never flips it.
 - [ ] 5. Implement the force field: F = k·q₁·q₂/d² clamped by an active radius, and a test asserting |F| inside the player's active zone exceeds a meaningful threshold and decays monotonically with distance.
