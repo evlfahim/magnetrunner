@@ -9,6 +9,7 @@
 
 import { createFixedTimestep } from './loop.js';
 import {
+  applyTileInteraction,
   resolveTileInteractions,
   START_HEALTH,
 } from './interactions.js';
@@ -149,8 +150,11 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
     for (const outcome of interactions.outcomes) {
       if (outcome.kind === 'none') continue;
       const tile = state.world.tiles.find((t) => t.id === outcome.tileId);
-      if (tile && outcome.kind !== 'gateFail') {
-        tile.consumed = true;
+      if (tile) {
+        applyTileInteraction(state, tile, outcome);
+      } else if (outcome.kind === 'gateFail') {
+        // Tile already culled: still apply the combo reset and damage.
+        applyTileInteraction(state, { id: outcome.tileId, kind: 'gate', pos: { x: 0, y: 0 }, size: { x: 0, y: 0 }, charge: 0, consumed: true }, outcome);
       }
       switch (outcome.kind) {
         case 'shatter':
@@ -170,9 +174,7 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
           break;
         case 'gateFail':
           // Failed gates are not consumed: the player bounces through with
-          // damage and the combo resets.
-          state.combo = 0;
-          player.health -= outcome.damage;
+          // damage and the combo resets (applied via applyTileInteraction).
           events.push({ type: 'gateFailed', tileId: outcome.tileId, damage: outcome.damage, tick: world.tick });
           break;
       }

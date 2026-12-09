@@ -142,6 +142,43 @@ export function resolveTileInteraction(
   };
 }
 
+/** The mutable parts of a run that a tile interaction can change. */
+export interface ScorableRun {
+  score: number;
+  combo: number;
+  player: Player;
+}
+
+/**
+ * Applies a resolved interaction to a run: score/combo updates, health loss
+ * on gate failure, and tile consumption (gates that fail are NOT consumed —
+ * the player bounces through with damage). This is the single place where
+ * outcomes become state changes, so unit tests can assert the exact effect
+ * of each interaction type without duplicating simulation logic.
+ */
+export function applyTileInteraction(
+  run: ScorableRun,
+  tile: Tile,
+  outcome: TileInteraction,
+): void {
+  switch (outcome.kind) {
+    case 'none':
+      return;
+    case 'shatter':
+    case 'collect':
+    case 'gatePass':
+      tile.consumed = true;
+      run.score += outcome.score;
+      run.combo = outcome.combo;
+      return;
+    case 'gateFail':
+      // Failed gates reset the combo and cost health, but never score.
+      run.combo = 0;
+      run.player.health = Math.max(0, run.player.health - outcome.damage);
+      return;
+  }
+}
+
 /**
  * Resolves every live tile against the player for one tick. Returns the
  * list of outcomes (one per tile, in tile order) plus the aggregate score

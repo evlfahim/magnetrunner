@@ -52,8 +52,9 @@ export {
   polarityInteracts,
   resolveTileInteraction,
   resolveTileInteractions,
+  applyTileInteraction,
 } from './interactions.js';
-export type { TileInteraction } from './interactions.js';
+export type { TileInteraction, ScorableRun } from './interactions.js';
 
 export {
   generateWorld,
