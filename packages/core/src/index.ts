@@ -40,6 +40,22 @@ export {
 export type { PhysicsWorld } from './physics.js';
 
 export {
+  PLAYER_HALF_WIDTH,
+  CONTACT_RADIUS,
+  TILE_SCORE,
+  COMBO_BONUS_PER_LEVEL,
+  COMBO_BONUS_CAP,
+  GATE_FAIL_DAMAGE,
+  START_HEALTH,
+  scoreForCombo,
+  playerTouchesTile,
+  polarityInteracts,
+  resolveTileInteraction,
+  resolveTileInteractions,
+} from './interactions.js';
+export type { TileInteraction } from './interactions.js';
+
+export {
   generateWorld,
   generateSegment,
   validateWorld,

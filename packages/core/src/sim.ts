@@ -8,6 +8,10 @@
  */
 
 import { createFixedTimestep } from './loop.js';
+import {
+  resolveTileInteractions,
+  START_HEALTH,
+} from './interactions.js';
 import { stepPhysics } from './physics.js';
 import { createRng } from './rng.js';
 import { generateWorld } from './worldgen.js';
@@ -67,6 +71,7 @@ function createPlayer(groundY: number, runSpeed: number): Player {
     flux: 0,
     onGround: true,
     alive: true,
+    health: START_HEALTH,
   };
 }
 
@@ -129,6 +134,56 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
     world.distance = player.pos.x;
 
     world.tick += 1;
+
+    // Tile interactions (step 7): shatter/collect/gate pass-fail. Score and
+    // combo only change when force was actually applied and the tile was
+    // consumed — resolveTileInteractions enforces that coupling structurally.
+    // Resolved BEFORE the tick counter advances so emitted events carry the
+    // tick that produced them.
+    const interactions = resolveTileInteractions(
+      player,
+      state.world.tiles,
+      state.combo,
+      config,
+    );
+    for (const outcome of interactions.outcomes) {
+      const tile = state.world.tiles.find((t) => t.id === outcome.tileId);
+      if (tile && outcome.kind !== 'none' && outcome.kind !== 'gateFail') {
+        tile.consumed = true;
+      }
+      switch (outcome.kind) {
+        case 'shatter':
+          state.score += outcome.score;
+          state.combo = outcome.combo;
+          events.push({ type: 'tileShattered', tileId: outcome.tileId, score: outcome.score, combo: outcome.combo, tick: world.tick });
+          break;
+        case 'collect':
+          state.score += outcome.score;
+          state.combo = outcome.combo;
+          events.push({ type: 'tileCollected', tileId: outcome.tileId, score: outcome.score, combo: outcome.combo, tick: world.tick });
+          break;
+        case 'gatePass':
+          state.score += outcome.score;
+          state.combo = outcome.combo;
+          events.push({ type: 'gatePassed', tileId: outcome.tileId, score: outcome.score, combo: outcome.combo, tick: world.tick });
+          break;
+        case 'gateFail':
+          // Failed gates are not consumed: the player bounces through with
+          // damage and the combo resets.
+          state.combo = 0;
+          player.health -= outcome.damage;
+          events.push({ type: 'gateFailed', tileId: outcome.tileId, damage: outcome.damage, tick: world.tick });
+          break;
+        case 'none':
+          break;
+      }
+    }
+    if (interactions.damage > 0 && player.health <= 0) {
+      player.health = 0;
+      player.alive = false;
+      state.status = 'dead';
+      events.push({ type: 'died', tick: world.tick });
+    }
 
     // Stream world generation ahead of the player.
     const targetX = player.pos.x + config.tileSpawnAhead;

@@ -29,6 +29,8 @@ export interface Player {
   flux: number;
   onGround: boolean;
   alive: boolean;
+  /** Remaining health; failing a polarity-locked gate costs health (step 7). */
+  health: number;
 }
 
 export interface Tile {
@@ -93,6 +95,10 @@ export type GameEvent =
   | { type: 'polarityFlipped'; polarity: Polarity; tick: number }
   | { type: 'flipRejected'; tick: number }
   | { type: 'tileSpawned'; tileId: number; kind: TileKind; tick: number }
+  | { type: 'tileShattered'; tileId: number; score: number; combo: number; tick: number }
+  | { type: 'tileCollected'; tileId: number; score: number; combo: number; tick: number }
+  | { type: 'gatePassed'; tileId: number; score: number; combo: number; tick: number }
+  | { type: 'gateFailed'; tileId: number; damage: number; tick: number }
   | { type: 'died'; tick: number };
 
 /**
