@@ -101,10 +101,10 @@ export function generateSegment(
 ): { segment: Segment; endX: number } {
   const roll = forceKind
     ? forceKind === 'run'
-      ? 0.25
-      : forceKind === 'gate'
-        ? 0.65
-        : 0.9
+      ? 0.25 // run branch: roll < 0.5
+      : forceKind === 'gap'
+        ? 0.65 // gap branch: 0.5 <= roll < 0.8
+        : 0.9 // gate branch: roll >= 0.8
     : rng.next();
   const reach = baselineJumpReach(config);
 
@@ -193,10 +193,17 @@ export function generateWorld(
   // The world always opens with a tile run so the very first gap (if any)
   // is bracketed by tiles offering a viable polarity solution.
   let forced: 'run' | 'gap' | 'gate' | undefined = 'run';
+  // Guarantee at least one polarity-locked gate per generated world: if the
+  // seeded rolls never produced one, force a gate just past the span.
+  let sawGate = false;
   while (cursorX < limit) {
-    const { endX } = generateSegment(rng, config, out, cursorX, forced);
+    const { segment, endX } = generateSegment(rng, config, out, cursorX, forced);
+    if (segment.kind === 'gate') sawGate = true;
     forced = undefined;
     cursorX = endX;
+  }
+  if (!sawGate) {
+    generateSegment(rng, config, out, cursorX, 'gate');
   }
   return out;
 }

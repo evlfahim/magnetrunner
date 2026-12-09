@@ -67,8 +67,6 @@ export interface GameConfig {
   gravity: number;
   runSpeed: number;
   groundY: number;
-  /** Spawn a new tile every N fixed ticks. */
-  tileSpawnInterval: number;
   /** Horizontal distance ahead of the player where tiles appear. */
   tileSpawnAhead: number;
   /** Cull tiles this far behind the player. */

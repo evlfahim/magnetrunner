@@ -34,9 +34,13 @@ npm run build    # type-check + build core (tsc) and web (vite)
 
 ## Status
 
-Step 2 of the plan: core types (`Player`, `Tile`, `World`, `RunState`, `InputAction`),
-a seeded mulberry32 RNG (`createRng(seed)`), and a fixed-timestep loop
-(`createFixedTimestep`). `createGame({ seed })` runs a deterministic 60 Hz
-simulation — two runs of the same seed produce identical state hashes after 600
-ticks (asserted in `packages/core/test/determinism.test.ts`). Forces, charge-to-flip,
-world generation, and the renderer land in later steps.
+Step 3 of the plan: core types, a seeded mulberry32 RNG (`createRng(seed)`), a
+fixed-timestep loop (`createFixedTimestep`), and seeded world generation
+(`packages/core/src/worldgen.ts`). The generator emits a stream of segments —
+tile runs (2–5 tiles sharing one polarity sign), gaps (always shorter than the
+baseline jump reach), and polarity-locked gates (every world contains at least
+one) — deterministically from the seed. `validateWorld()` checks the fairness
+invariants; `packages/core/test/worldgen.test.ts` asserts over 50 seeds that no
+gap is unreachable and every gap has a viable polarity solution. `createGame({ seed })`
+streams generated tiles ahead of the player at 60 Hz. Forces, charge-to-flip,
+and the renderer land in later steps.
