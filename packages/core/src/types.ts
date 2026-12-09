@@ -71,11 +71,17 @@ export interface GameConfig {
   tileSpawnAhead: number;
   /** Cull tiles this far behind the player. */
   tileCullBehind: number;
+  /** Seconds of holding the switch to fully charge a polarity flip (~0.25s). */
+  chargeTime: number;
+  /** Flux units drained per second while the switch is not held. */
+  fluxDecayRate: number;
 }
 
 /** Events emitted by the simulation for the juice layer / adapters. */
 export type GameEvent =
   | { type: 'flip'; held: boolean; tick: number }
+  | { type: 'polarityFlipped'; polarity: Polarity; tick: number }
+  | { type: 'flipRejected'; tick: number }
   | { type: 'tileSpawned'; tileId: number; kind: TileKind; tick: number }
   | { type: 'died'; tick: number };
 

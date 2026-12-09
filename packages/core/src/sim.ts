@@ -37,6 +37,10 @@ export const DEFAULT_CONFIG: GameConfig = {
   tileSpawnAhead: 900,
   /** Cull tiles this far behind the player. */
   tileCullBehind: 300,
+  /** ~250ms of holding fills the flux meter to 1. */
+  chargeTime: 0.25,
+  /** Flux drains slowly while the switch is released (step 8 adds budget drain). */
+  fluxDecayRate: 0,
 };
 
 export interface CreateGameOptions {
@@ -85,9 +89,24 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
 
   // Horizontal position where the world has been generated up to.
   let generatedUpTo = 0;
+  // Whether the flip switch is currently held down (charge-to-flip input).
+  let switchHeld = false;
 
   const loop: FixedTimestep = createFixedTimestep(FIXED_DT, () => {
     const { player, world } = state;
+
+    // Charge-to-flip: holding the switch accumulates flux 0..1 over
+    // chargeTime seconds; releasing only flips polarity at full charge.
+    if (switchHeld) {
+      player.flux = Math.min(1, player.flux + FIXED_DT / config.chargeTime);
+      // Snap to exactly 1 once the nominal charge time has elapsed so the
+      // release check is not subject to floating-point accumulation error.
+      if (player.flux >= 1 - 1e-9) {
+        player.flux = 1;
+      }
+    } else if (config.fluxDecayRate > 0) {
+      player.flux = Math.max(0, player.flux - config.fluxDecayRate * FIXED_DT);
+    }
 
     // Horizontal: constant run speed (momentum chaining arrives in step 6).
     player.pos.x += config.runSpeed * FIXED_DT;
@@ -143,9 +162,25 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
     },
 
     input(action: InputAction, held: boolean): void {
-      if (action === 'flip') {
-        // Step 4 replaces this with charge-to-flip; for now record the event.
-        events.push({ type: 'flip', held, tick: state.world.tick });
+      if (action !== 'flip') return;
+      const player = state.player;
+      events.push({ type: 'flip', held, tick: state.world.tick });
+
+      if (held) {
+        switchHeld = true;
+        return;
+      }
+
+      // Release: only a fully charged meter flips polarity. A single
+      // 1-frame tap (flux < 1) is rejected and the meter resets.
+      switchHeld = false;
+      if (player.flux >= 1) {
+        player.polarity = player.polarity === 1 ? -1 : 1;
+        player.flux = 0;
+        events.push({ type: 'polarityFlipped', polarity: player.polarity, tick: state.world.tick });
+      } else if (player.flux > 0) {
+        player.flux = 0;
+        events.push({ type: 'flipRejected', tick: state.world.tick });
       }
     },
 
