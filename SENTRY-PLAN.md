@@ -31,7 +31,7 @@ TypeScript + Node 20, Vite for the browser shell, Vitest for tests, vanilla Canv
 Core lives in `packages/core` as a DOM-free TypeScript package exporting `createGame({ seed, config, storage })` returning `{ tick(dt), input(action, held), state, events }`. The Vite canvas app is only an adapter that reads `state` and forwards input. Wrapping as a plugin means importing that package and mapping host input/events to `input()` and rendering `state` — no changes to core logic.
 
 ## Steps
-- [ ] 1. Scaffold the repo: npm init, TypeScript, Vite, Vitest, `packages/core` + `apps/web` split, add `npm test` and `npm run build` scripts, and commit a passing smoke test that imports the core entry point.
+- [x] 1. Scaffold the repo: npm init, TypeScript, Vite, Vitest, `packages/core` + `apps/web` split, add `npm test` and `npm run build` scripts, and commit a passing smoke test that imports the core entry point.
 - [ ] 2. Define core types (Player, Tile, World, RunState, InputAction) and a seeded RNG plus fixed-timestep loop in `packages/core`, with a test asserting two runs of the same seed produce identical state hashes after 600 ticks.
 - [ ] 3. Implement seeded world generation (tile runs, polarity distribution, gaps, polarity-locked gates) and a test over 50 seeds asserting no unreachable gaps and that every gap has a viable polarity solution.
 - [ ] 4. Implement the charge-to-flip polarity mechanic: holding the switch accumulates flux 0→1 over ~250ms and only a charged release flips polarity; test across 5 seeds that a single 1-frame tap never flips it.
