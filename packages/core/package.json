@@ -14,6 +14,6 @@
   },
   "scripts": {
     "build": "tsc -b",
-    "sim": "tsc -b && node dist/cli.js"
+    "sim": "tsc -b && node dist/src/cli.js"
   }
 }
