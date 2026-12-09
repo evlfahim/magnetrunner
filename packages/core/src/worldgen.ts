@@ -16,6 +16,7 @@
  *    player can always choose a polarity that yields a usable force.
  */
 
+import { CONTACT_RADIUS } from './interactions.js';
 import type { Rng } from './rng.js';
 import type { DifficultyProfile } from './difficulty.js';
 import type { GameConfig, Tile, TileKind } from './types.js';
@@ -23,6 +24,33 @@ import type { GameConfig, Tile, TileKind } from './types.js';
 /** Vertical band (above the ground line) where tiles may be placed. */
 export const TILE_BAND_TOP = 120;
 export const TILE_BAND_BOTTOM = 340;
+
+/**
+ * Gate reach band (step 14): gates are placed in a lane near the ground
+ * line so a ground-running player can always contact them. The offsets are
+ * distances *above* `config.groundY`; both must stay within the contact
+ * radius (CONTACT_RADIUS = 72 in interactions.ts) so the player's center
+ * reaches the gate's center while running on the ground.
+ */
+export const GATE_REACH_MIN_OFFSET = 30;
+export const GATE_REACH_MAX_OFFSET = 60;
+
+/**
+ * Minimum horizontal spacing after a gate (step 14): the next segment may
+ * not start closer than this. A full flux charge takes ~15 ticks; at the
+ * slowest sustained run speed (minRunSpeed = 60 px/s) that is ~15 world
+ * units, and the contact window adds ~65 more — 200 leaves comfortable
+ * margin at any speed while keeping gates frequent enough to matter.
+ */
+export const GATE_MIN_SPACING = 200;
+
+/** The vertical band [top, bottom] (y grows downward) where gates may sit. */
+export function gateBand(config: GameConfig): { top: number; bottom: number } {
+  return {
+    top: config.groundY - GATE_REACH_MAX_OFFSET,
+    bottom: config.groundY - GATE_REACH_MIN_OFFSET,
+  };
+}
 
 /** Tile footprint in world units. */
 export const TILE_SIZE = 40;
@@ -78,6 +106,8 @@ export interface GeneratedWorld {
   tiles: Tile[];
   segments: Segment[];
   nextTileId: number;
+  /** Horizontal position where generation actually stopped (>= startX + span). */
+  endX: number;
 }
 
 interface WorldgenOptions {
@@ -181,14 +211,26 @@ export function generateSegment(
   }
 
   // --- Polarity-locked gate. ---
+  // Gates sit in the ground-reach lane (step 14): a ground-running player
+  // is always within CONTACT_RADIUS of the gate's center, so the gate is
+  // a real obstacle that must be polarity-matched, not a decoration the
+  // player can never touch.
+  //
+  // Gate spacing (step 14): a gate is only emitted when the previous
+  // segment ended at least GATE_MIN_SPACING ago, so consecutive gates are
+  // never closer than a full charge cycle (~15 ticks) plus the contact
+  // window. Without this, two adjacent gates can demand opposite
+  // polarities within a few world units of each other — physically
+  // impossible to match both, which would make the level unfair.
   const requiredPolarity: 1 | -1 = rng.next() < 0.5 ? 1 : -1;
   const tileIndex = out.tiles.length;
+  const band = gateBand(config);
   const tile: Tile = {
     id: out.nextTileId++,
     kind: 'gate',
     pos: {
       x: cursorX,
-      y: TILE_BAND_TOP + rng.range(0, TILE_BAND_BOTTOM - TILE_BAND_TOP),
+      y: band.top + rng.range(0, band.bottom - band.top),
     },
     size: { x: TILE_SIZE, y: TILE_SIZE * 2 },
     charge: requiredPolarity,
@@ -197,7 +239,9 @@ export function generateSegment(
   out.tiles.push(tile);
   const segment: Gate = { kind: 'gate', tileIndex, requiredPolarity };
   out.segments.push(segment);
-  return { segment, endX: cursorX + TILE_SIZE };
+  // Gates are followed by a mandatory breathing gap so the next segment
+  // (possibly another gate) starts far enough away for a full charge.
+  return { segment, endX: cursorX + TILE_SIZE + GATE_MIN_SPACING };
 }
 
 /**
@@ -210,7 +254,12 @@ export function generateWorld(
   config: GameConfig,
   options: WorldgenOptions,
 ): GeneratedWorld {
-  const out: GeneratedWorld = { tiles: [], segments: [], nextTileId: options.nextTileId };
+  const out: GeneratedWorld = {
+    tiles: [],
+    segments: [],
+    nextTileId: options.nextTileId,
+    endX: options.startX,
+  };
   let cursorX = options.startX;
   const limit = options.startX + options.span;
   // The world always opens with a tile run so the very first gap (if any)
@@ -226,8 +275,10 @@ export function generateWorld(
     cursorX = endX;
   }
   if (!sawGate) {
-    generateSegment(rng, config, out, cursorX, 'gate', options.difficulty);
+    const { endX } = generateSegment(rng, config, out, cursorX, 'gate', options.difficulty);
+    cursorX = endX;
   }
+  out.endX = cursorX;
   return out;
 }
 /**
@@ -282,6 +333,18 @@ export function validateWorld(world: GeneratedWorld, config: GameConfig): string
     }
     if (tile.kind === 'gate' && tile.charge !== 1 && tile.charge !== -1) {
       problems.push(`gate tile ${tile.id} has non-binary required polarity`);
+    }
+    // Gate reachability (step 14): a ground-running player (center at
+    // config.groundY) must be able to contact every gate — the vertical
+    // offset from the ground line must stay within the contact radius.
+    if (tile.kind === 'gate') {
+      const dy = Math.abs(config.groundY - tile.pos.y);
+      if (dy > CONTACT_RADIUS) {
+        problems.push(
+          `gate tile ${tile.id} at y=${tile.pos.y.toFixed(1)} is out of ` +
+            `ground-contact reach (dy=${dy.toFixed(1)} > ${CONTACT_RADIUS})`,
+        );
+      }
     }
   }
 

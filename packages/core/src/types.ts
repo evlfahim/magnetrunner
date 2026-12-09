@@ -42,6 +42,13 @@ export interface Tile {
   charge: number;
   /** True once shattered or collected; culled tiles are removed from World. */
   consumed: boolean;
+  /**
+   * True once a polarity-locked gate has been failed (step 14): the gate
+   * stays in the world (failed gates are never consumed) but its damage is
+   * applied exactly once, so a single mismatched pass-through costs one
+   * health point instead of one per contact tick.
+   */
+  failed?: boolean;
 }
 
 export interface World {

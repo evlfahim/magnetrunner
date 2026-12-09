@@ -31,6 +31,7 @@ npm run build    # type-check + build core (tsc) and web (vite)
 | `npm test`         | Vitest across `packages/*/test` and `apps/*/test`       |
 | `npm run build`    | Builds `packages/core` then `apps/web`                  |
 | `npm run typecheck`| `tsc -b` across both packages                           |
+| `npm run sim`      | Headless CLI bot: `npm run sim -- --seed 42 --ticks 3000 [--daily]` |
 
 ## Status
 
@@ -140,3 +141,20 @@ day, fully deterministically. `packages/core/test/difficultyDaily.test.ts`
 asserts monotonicity across distance for 20 seeds (plus a dense sweep and
 saturation check), that ramped worlds stay fair, and the daily-seed
 hashing rules.
+
+Headless CLI bot (step 14): `packages/core/src/bot.ts` implements a
+deterministic pull-policy autoplayer (`createBotPolicy` / `runBot`) that
+reads only the public `GameHandle` surface — it matches gate polarity by
+charging a flip as soon as a gate enters its look-ahead window, and
+otherwise holds the polarity that attracts the nearest steel tile.
+`packages/core/src/cli.ts` exposes it as `npm run sim -- --seed <N>
+--ticks <N> [--daily]`, printing score, best combo, distance, and survival
+status; it doubles as the level-fairness regression harness. Gate
+reachability is now a worldgen invariant: gates sit in a ground-reach lane
+(`gateBand`, within `CONTACT_RADIUS` of `config.groundY`) so a
+ground-running player can always contact them, consecutive gates are
+spaced at least `GATE_MIN_SPACING` apart (a full charge cycle plus the
+contact window), and `validateWorld` rejects any gate outside ground
+contact reach. A failed gate damages exactly once (the tile is marked
+`failed`, never consumed), so one mismatched pass-through costs one
+health point instead of one per contact tick.

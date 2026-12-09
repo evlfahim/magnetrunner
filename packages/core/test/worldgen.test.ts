@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BASELINE_JUMP_VELOCITY,
+  CONTACT_RADIUS,
   DEFAULT_CONFIG,
   FIXED_DT,
   TILE_BAND_BOTTOM,
@@ -8,6 +9,7 @@ import {
   baselineJumpReach,
   createGame,
   createRng,
+  gateBand,
   generateWorld,
   validateWorld,
 } from '../src/index.js';
@@ -100,9 +102,18 @@ describe('seeded world generation', () => {
       const rng = createRng(seed);
       const world = generateWorld(rng, DEFAULT_CONFIG, { startX: 0, span: 6000, nextTileId: 1 });
       const ids = new Set<number>();
+      const band = gateBand(DEFAULT_CONFIG);
       for (const tile of world.tiles) {
-        expect(tile.pos.y).toBeGreaterThanOrEqual(TILE_BAND_TOP);
-        expect(tile.pos.y).toBeLessThanOrEqual(TILE_BAND_BOTTOM);
+        if (tile.kind === 'gate') {
+          // Gates live in the ground-reach lane (step 14): within contact
+          // radius of a ground-running player.
+          expect(tile.pos.y, `seed ${seed}: gate ${tile.id} above band`).toBeGreaterThanOrEqual(band.top);
+          expect(tile.pos.y, `seed ${seed}: gate ${tile.id} below band`).toBeLessThanOrEqual(band.bottom);
+          expect(Math.abs(DEFAULT_CONFIG.groundY - tile.pos.y)).toBeLessThanOrEqual(CONTACT_RADIUS);
+        } else {
+          expect(tile.pos.y).toBeGreaterThanOrEqual(TILE_BAND_TOP);
+          expect(tile.pos.y).toBeLessThanOrEqual(TILE_BAND_BOTTOM);
+        }
         expect(ids.has(tile.id)).toBe(false);
         ids.add(tile.id);
       }

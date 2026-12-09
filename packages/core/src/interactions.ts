@@ -173,8 +173,11 @@ export function applyTileInteraction(
       return;
     case 'gateFail':
       // Failed gates reset the combo and cost health, but never score.
+      // The gate is marked failed (not consumed): the damage applies once
+      // per gate, and the player bounces through without re-triggering.
       run.combo = 0;
       run.player.health = Math.max(0, run.player.health - outcome.damage);
+      tile.failed = true;
       return;
   }
 }
@@ -203,6 +206,10 @@ export function resolveTileInteractions(
 
   for (const tile of tiles) {
     if (tile.consumed) continue;
+    // A failed gate damages exactly once (step 14): it stays in the world
+    // but never re-triggers, so one mismatched pass-through costs one
+    // health point instead of one per contact tick.
+    if (tile.failed) continue;
     if (!playerTouchesTile(player, tile)) continue;
 
     // Coupling guard: a force tile may only be consumed when the player's

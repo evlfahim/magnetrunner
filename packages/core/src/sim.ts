@@ -255,7 +255,10 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
 
     // Stream world generation ahead of the player. The difficulty ramp
     // (step 13) is a pure function of the generation frontier's distance,
-    // so the same seed always yields the same world.
+    // so the same seed always yields the same world. The frontier advances
+    // to wherever generation actually stopped (generateWorld may overshoot
+    // the requested span to emit a forced gate or a gate spacing tail),
+    // so no segment is ever generated twice.
     const targetX = player.pos.x + config.tileSpawnAhead;
     if (targetX > generatedUpTo) {
       const generated = generateWorld(rng, config, {
@@ -264,9 +267,7 @@ export function createGame(options: CreateGameOptions = {}): GameHandle {
         nextTileId: world.nextTileId,
         difficulty: difficultyAtDistance(generatedUpTo, config),
       });
-      // Advance the frontier by the generated span; the generator always
-      // emits at least one segment per call, so this terminates.
-      generatedUpTo = targetX;
+      generatedUpTo = Math.max(targetX, generated.endX);
       world.nextTileId = generated.nextTileId;
       for (const tile of generated.tiles) {
         world.tiles.push(tile);

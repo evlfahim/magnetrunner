@@ -68,6 +68,10 @@ export {
   TILE_SIZE,
   TILE_BAND_TOP,
   TILE_BAND_BOTTOM,
+  GATE_REACH_MIN_OFFSET,
+  GATE_REACH_MAX_OFFSET,
+  GATE_MIN_SPACING,
+  gateBand,
 } from './worldgen.js';
 export type { GeneratedWorld, Segment, TileRun, Gap, Gate } from './worldgen.js';
 

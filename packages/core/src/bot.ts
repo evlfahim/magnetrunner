@@ -92,9 +92,12 @@ export function createBotPolicy(
           setHeld(next, false);
           return;
         }
-        // Mismatched: charge a flip when the gate is close enough that a
-        // full charge completes before contact.
-        if (dx <= gateChargeLead && player.flux < 1) {
+        // Mismatched: charge as soon as the gate is inside the look-ahead
+        // window. A full charge takes ~15 ticks (~65 world units at run
+        // speed), and the contact window is tight, so the bot must start
+        // charging at the very edge of its perception — waiting until the
+        // gate is "close" is too late.
+        if (dx <= lookAhead && player.flux < 1) {
           setHeld(next, true);
         } else {
           setHeld(next, false);
